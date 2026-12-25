@@ -1,5 +1,15 @@
 # Decisions and open questions
 
+## Phase 3: baker workspace (2026-12-26)
+
+The owner approved Phases 3-7 together and asked for decisions to be made without stopping. Entries 58 onward are those decisions; the owner can change any of them.
+
+58. New orders get a short number such as `BQ-7KM4-X2PD`. Older orders keep their long number. The number is only a label and never proves access.
+59. Unfinished orders are listed with the one needed soonest first, finished ones with the most recent first. Either list can be sorted by newest.
+60. A contact is one phone number per bakery. Saving a number twice is refused instead of replacing the first contact's private notes.
+61. An order the baker adds now records what was ordered and notes. A repeated tap or a lost reply never adds it twice.
+62. The timezone field starts as Asia/Karachi because prices are in PKR. The baker still has to save it.
+
 ## Phase 2: prices, quotes and payments (2026-12-26)
 
 55. The owner approved quotes valid for 3 days. The baker can choose 1 to 30 days per quote; the range is an implementation default. The last day is a date in the bakery's timezone, runs to the end of that day, and is never later than the requested date.

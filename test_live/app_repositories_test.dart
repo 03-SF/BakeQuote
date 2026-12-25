@@ -52,10 +52,29 @@ void main() {
     );
   }
 
-  Future<List<RequestRecord>> everyOrder(RequestRepository repo) async {
+  OrderQuery query(
+    OrderFilter filter, {
+    String? businessId,
+    String search = '',
+    String? date,
+  }) => (
+    businessId: businessId,
+    filter: filter,
+    search: search,
+    date: date,
+    newestFirst: false,
+  );
+
+  Future<List<RequestRecord>> everyOrder(
+    RequestRepository repo,
+    OrderQuery query,
+  ) async {
     final all = <RequestRecord>[];
     while (true) {
-      final page = await repo.orders(after: all.isEmpty ? null : all.last.id);
+      final page = await repo.orders(
+        query,
+        after: all.isEmpty ? null : all.last.id,
+      );
       all.addAll(page);
       if (page.length < 20) return all;
     }
@@ -63,7 +82,10 @@ void main() {
 
   test('customer lists and opens every order', () async {
     final repo = await requests(await signIn('customer'));
-    final all = await everyOrder(repo);
+    final all = [
+      for (final filter in OrderFilter.forCustomer)
+        ...await everyOrder(repo, query(filter)),
+    ];
     expect(all.length, greaterThan(10));
     expect(all.map((o) => o.id).toSet().length, all.length);
     for (final order in all) {
@@ -73,8 +95,25 @@ void main() {
 
   test('baker lists orders when one of them is a manual order', () async {
     final repo = await requests(await signIn('baker'));
-    final all = await everyOrder(repo);
+    final business = accounts['baker']['business'] as String;
+    final all = await everyOrder(
+      repo,
+      query(OrderFilter.active, businessId: business),
+    );
     expect(all.map((o) => o.id), contains(accounts['manual']));
+    final dates = [for (final order in all) order.input.date];
+    expect(dates, [...dates]..sort());
+    final found = await repo.orders(
+      query(OrderFilter.active, businessId: business, search: 'walk'),
+    );
+    expect(found.single.id, accounts['manual']);
+    final operations = BakerOperationsRepository(
+      repo.client,
+      repo.user,
+      business,
+    );
+    final days = await operations.orderDays(found.single.input.date, 1);
+    expect(days[found.single.input.date]!.booked, greaterThan(0));
   });
 
   test('baker opens a manual order', () async {
@@ -98,7 +137,18 @@ void main() {
       accounts['baker']['business'],
     );
     await operations.today();
-    expect((await operations.contacts()).single.name, 'Walk-in');
+    final contact = (await operations.contacts(search: '311')).single;
+    expect(contact.name, 'Walk-in');
+    await expectLater(
+      operations.saveContact(name: 'Copy', phone: contact.phone),
+      throwsA(
+        isA<BakerOperationsFailure>().having(
+          (e) => e.message,
+          'message',
+          contains('already exists'),
+        ),
+      ),
+    );
     final chat = CommunicationRepository(client, user);
     expect(await chat.notifications(), isNotEmpty);
   });

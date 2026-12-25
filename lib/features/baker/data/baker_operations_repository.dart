@@ -22,7 +22,11 @@ class BakerOperationsRepository {
     }
   }
 
-  Future<dynamic> _rpc(String name, Map<String, dynamic> params) async {
+  Future<dynamic> _rpc(
+    String name,
+    Map<String, dynamic> params, {
+    String? unavailable,
+  }) async {
     _session();
     try {
       final result = await client.rpc(name, params: params);
@@ -31,7 +35,8 @@ class BakerOperationsRepository {
     } on PostgrestException catch (error) {
       throw BakerOperationsFailure(switch (error.code) {
         '40001' => 'This screen is stale. Reload before trying again.',
-        '23514' => 'The requested operational change is not available.',
+        '23514' =>
+          unavailable ?? 'The requested operational change is not available.',
         'quota_reached' => 'The monthly confirmation limit has been reached.',
         '42501' => 'You do not have access to this bakery.',
         '22023' => error.message,
@@ -60,7 +65,8 @@ class BakerOperationsRepository {
             name: row['snapshot']['contact_name'] ?? 'Manual customer',
             totalPaisa: row['total_paisa'],
             receivedPaisa: row['advance_paisa'] ?? 0,
-            dueAt: row['due_at'],
+            product: row['snapshot']['product_name'] ?? '',
+            dueTime: row['due_time'],
           ),
       ],
     );
@@ -81,47 +87,78 @@ class BakerOperationsRepository {
     });
   }
 
+  String newOperationId() => const Uuid().v4();
+
+  /// Repeating the call with the same [operationId] never adds a second order.
   Future<void> addManualOrder({
+    required String operationId,
     required String name,
     required String phone,
     required DateTime date,
     required int totalPaisa,
+    String product = '',
+    String notes = '',
     bool acknowledgeLeadTime = false,
   }) async {
-    await _rpc('add_manual_order', {
-      'p_business_id': businessId,
-      'p_name': name,
-      'p_phone': phone,
-      'p_snapshot': const {'product_name': 'Manual order'},
-      'p_total_paisa': totalPaisa,
-      'p_service_date': date.toIso8601String().substring(0, 10),
-      'p_operation_id': const Uuid().v4(),
-      'p_acknowledge_lead_time': acknowledgeLeadTime,
-    });
+    await _rpc(
+      'add_manual_order',
+      {
+        'p_business_id': businessId,
+        'p_name': name,
+        'p_phone': phone,
+        'p_snapshot': {
+          'product_name': product.isEmpty ? 'Manual order' : product,
+          'instructions': notes,
+        },
+        'p_total_paisa': totalPaisa,
+        'p_service_date': date.toIso8601String().substring(0, 10),
+        'p_operation_id': operationId,
+        'p_acknowledge_lead_time': acknowledgeLeadTime,
+      },
+      unavailable:
+          'This date is blocked, full, or sooner than your lead time. Choose another date, or allow a sooner one below.',
+    );
   }
 
+  /// Dates with orders among the [days] days from [start].
+  Future<Map<String, OrderDay>> orderDays(String start, int days) async {
+    final rows = await _rpc('baker_order_days', {
+      'p_business_id': businessId,
+      'p_start': start,
+      'p_days': days,
+    });
+    return {
+      for (final row in rows)
+        row['day'] as String: (booked: row['booked'], pending: row['pending']),
+    };
+  }
+
+  /// Adds a contact, or changes the one with [id].
   Future<void> saveContact({
+    String? id,
     required String name,
     required String phone,
     String notes = '',
   }) async {
-    await _rpc('upsert_baker_contact', {
+    await _rpc('save_baker_contact', {
       'p_business_id': businessId,
+      'p_id': id,
       'p_name': name,
       'p_phone': phone,
       'p_notes': notes,
     });
   }
 
-  Future<List<BakerContact>> contacts({String query = ''}) async {
-    _session();
-    final rows = await client
-        .from('baker_contacts')
-        .select()
-        .eq('business_id', businessId)
-        .or('display_name.ilike.%$query%,phone_normalized.ilike.%$query%')
-        .order('display_name')
-        .limit(50);
+  Future<void> deleteContact(String id) async {
+    await _rpc('delete_baker_contact', {'p_id': id});
+  }
+
+  /// Up to 100 contacts, by name.
+  Future<List<BakerContact>> contacts({String search = ''}) async {
+    final rows = await _rpc('find_baker_contacts', {
+      'p_business_id': businessId,
+      'p_search': search,
+    });
     return [
       for (final row in rows)
         BakerContact(
@@ -156,3 +193,19 @@ final bakerTodayProvider = FutureProvider.autoDispose.family<BakerDay, String?>(
     return repo.today(date);
   },
 );
+
+final bakerOrderDaysProvider = FutureProvider.autoDispose
+    .family<Map<String, OrderDay>, ({String start, int days})>(
+      (ref, range) async => (await ref.watch(
+        bakerOperationsRepositoryProvider.future,
+      )).orderDays(range.start, range.days),
+      retry: (_, _) => null,
+    );
+
+final bakerContactsProvider = FutureProvider.autoDispose
+    .family<List<BakerContact>, String>(
+      (ref, search) async => (await ref.watch(
+        bakerOperationsRepositoryProvider.future,
+      )).contacts(search: search),
+      retry: (_, _) => null,
+    );

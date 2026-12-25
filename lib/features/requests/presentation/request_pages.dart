@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/dates.dart';
 import '../../../core/money.dart';
 import '../../availability/availability.dart';
 import '../application/request_controller.dart';
@@ -13,6 +14,7 @@ import '../../orders/domain/order_rules.dart';
 import '../../baker/data/baker_operations_repository.dart';
 import '../../baker/domain/baker_operations.dart';
 import '../../communication/presentation/order_communication_panel.dart';
+import 'order_list.dart';
 
 class RequestImage extends ConsumerWidget {
   const RequestImage(this.path, {super.key});
@@ -502,108 +504,6 @@ class _RequestBuilderPageState extends ConsumerState<RequestBuilderPage> {
   }
 }
 
-class RequestListPage extends ConsumerStatefulWidget {
-  const RequestListPage({required this.role, super.key});
-  final String role;
-  @override
-  ConsumerState<RequestListPage> createState() => _RequestListPageState();
-}
-
-class _RequestListPageState extends ConsumerState<RequestListPage> {
-  String after = '';
-  bool past = false;
-  @override
-  Widget build(BuildContext context) {
-    final provider = after.isEmpty
-        ? requestsProvider
-        : requestPageProvider(after);
-    final list = ref.watch(provider);
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(
-          widget.role == 'baker' ? 'Incoming requests' : 'Your requests',
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: const Text('Active'),
-              selected: !past,
-              onSelected: (_) => setState(() => past = false),
-            ),
-            ChoiceChip(
-              label: const Text('Past'),
-              selected: past,
-              onSelected: (_) => setState(() => past = true),
-            ),
-            TextButton(
-              onPressed: () {
-                setState(() => after = '');
-                ref.invalidate(requestsProvider);
-              },
-              child: const Text('Refresh'),
-            ),
-          ],
-        ),
-        list.when(
-          loading: () => const LinearProgressIndicator(),
-          error: (_, _) => TextButton(
-            onPressed: () => ref.invalidate(provider),
-            child: const Text('Could not load requests. Retry'),
-          ),
-          data: (rows) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (!rows.any(
-                (r) =>
-                    past ==
-                    [
-                      'delivered',
-                      'declined',
-                      'withdrawn',
-                      'cancelled',
-                    ].contains(r.status),
-              ))
-                const Text('No matching orders on this page.'),
-              for (final r in rows.where(
-                (r) =>
-                    past ==
-                    [
-                      'delivered',
-                      'declined',
-                      'withdrawn',
-                      'cancelled',
-                    ].contains(r.status),
-              ))
-                Card(
-                  child: ListTile(
-                    title: Text('${r.reference}\n${r.status.toUpperCase()}'),
-                    subtitle: Text(
-                      '${r.businessName} · ${r.productName}\n${r.input.date} · ${r.manual
-                          ? 'Price'
-                          : r.currentQuoteVersion > 1
-                          ? 'Quote'
-                          : 'Estimate'} ${pkr(r.total)}',
-                    ),
-                    onTap: () =>
-                        context.push('/live/${widget.role}/requests/${r.id}'),
-                  ),
-                ),
-              if (rows.length == 20)
-                TextButton(
-                  onPressed: () => setState(() => after = rows.last.id),
-                  child: const Text('Next 20 requests'),
-                ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
 class RequestDetailsPage extends ConsumerWidget {
   const RequestDetailsPage(this.id, {super.key});
   final String id;
@@ -639,8 +539,8 @@ class RequestDetailsPage extends ConsumerWidget {
               for (final option in r.options) Text(option),
               Text(
                 r.manual
-                    ? 'Service date: ${r.input.date}'
-                    : 'Service date: ${r.input.date}\n${r.input.fulfilment}\n${r.input.address}',
+                    ? 'Service date: ${longDate(r.input.date)}'
+                    : 'Service date: ${longDate(r.input.date)}\n${r.input.fulfilment}\n${r.input.address}',
               ),
               Text('Contact: ${r.input.name}\n${r.input.phone}'),
               Text('Bakery timezone: ${r.timezone}'),
@@ -854,7 +754,7 @@ class _BakerPrivateOperationsPanelState
     if (await run((repo) => repo.recordAdvance(widget.orderId, value))) {
       advance.clear();
       ref.invalidate(orderReceivedProvider(widget.orderId));
-      ref.invalidate(bakerTodayProvider);
+      refreshOrderLists(ref);
     }
   }
 
@@ -943,8 +843,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
       await action(await ref.read(orderRepositoryProvider.future));
       if (!mounted) return false;
       ref.invalidate(requestDetailProvider(widget.orderId));
-      ref.invalidate(requestsProvider);
-      ref.invalidate(bakerTodayProvider);
+      refreshOrderLists(ref);
       ref.invalidate(orderQuotesProvider(widget.orderId));
       ref.invalidate(orderScheduleProvider(widget.orderId));
       ref.invalidate(orderCancellationProvider(widget.orderId));

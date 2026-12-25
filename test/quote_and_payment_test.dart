@@ -64,14 +64,27 @@ class FakeOrders implements OrderRepository {
 class FakeOperations implements BakerOperationsRepository {
   int amount = 0;
   final manualTotals = <int>[];
+  final manualIds = <String>[];
+  bool loseReply = false;
+  @override
+  String newOperationId() => 'operation-${ids++}';
+  int ids = 0;
   @override
   Future<void> addManualOrder({
+    required String operationId,
     required String name,
     required String phone,
     required DateTime date,
     required int totalPaisa,
+    String product = '',
+    String notes = '',
     bool acknowledgeLeadTime = false,
-  }) async => manualTotals.add(totalPaisa);
+  }) async {
+    manualIds.add(operationId);
+    if (loseReply) throw StateError('Connection lost');
+    manualTotals.add(totalPaisa);
+  }
+
   @override
   Future<void> recordAdvance(String orderId, int amountPaisa) async =>
       amount = amountPaisa;
@@ -142,7 +155,7 @@ Future<void> pump(
         ),
         requestDetailProvider.overrideWith((ref, id) async => record()),
         requestEventsProvider.overrideWith((ref, id) async => []),
-        requestsProvider.overrideWith((ref) async => []),
+        orderPageProvider.overrideWith((ref, page) async => []),
         orderQuotesProvider.overrideWith(
           (ref, id) async => loadQuotes == null
               ? quotes(expired: expired)
@@ -356,7 +369,7 @@ void main() {
   testWidgets('A manual order is priced in rupees and added only once', (
     tester,
   ) async {
-    final operations = FakeOperations();
+    final operations = FakeOperations()..loseReply = true;
     await pump(
       tester,
       const SizedBox(height: 2000, child: BakerTodayPage()),
@@ -368,10 +381,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('OK'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Add manual order'));
+    await tester.tap(find.text('Add order'));
     await tester.pumpAndSettle();
-    expect(find.text('Manual confirmed order added.'), findsOneWidget);
-    await tester.tap(find.text('Add manual order'));
+    expect(find.textContaining('it will not be added twice'), findsOneWidget);
+    operations.loseReply = false;
+    await tester.tap(find.text('Add order'));
+    await tester.pumpAndSettle();
+    expect(find.text('Order added.'), findsOneWidget);
+    expect(operations.manualIds, ['operation-0', 'operation-0']);
+    await tester.tap(find.text('Add order'));
     await tester.pumpAndSettle();
     expect(operations.manualTotals, [250000]);
   });

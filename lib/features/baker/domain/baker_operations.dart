@@ -32,13 +32,19 @@ class BakerOrderSummary {
     required this.date,
     required this.name,
     required this.totalPaisa,
+    this.product = '',
     this.receivedPaisa = 0,
-    this.dueAt,
+    this.dueTime,
   });
-  final String id, reference, status, date, name;
+  final String id, reference, status, date, name, product;
   final int totalPaisa, receivedPaisa;
-  final String? dueAt;
+
+  /// Local bakery time such as `15:00`; manual orders may not have one.
+  final String? dueTime;
 }
+
+/// Orders on one calendar date.
+typedef OrderDay = ({int booked, int pending});
 
 class BakerContact {
   const BakerContact(this.id, this.name, this.phone, this.notes);

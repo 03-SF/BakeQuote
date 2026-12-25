@@ -10,6 +10,7 @@ import '../features/auth/domain/auth_models.dart';
 import '../features/auth/presentation/auth_pages.dart';
 import '../features/auth/presentation/live_pages.dart';
 import '../features/baker/presentation/baker_pages.dart';
+import '../features/baker/presentation/contacts_page.dart';
 import '../features/discovery/domain/discovery.dart';
 import '../features/requests/requests.dart';
 import '../features/availability/application/availability_controller.dart';
@@ -75,6 +76,12 @@ final routerProvider = Provider<GoRouter>((ref) {
             builder: (context, state) =>
                 RequestDetailsPage(state.pathParameters['id']!),
           ),
+      if (!preview)
+        GoRoute(
+          path: '/live/baker/contacts',
+          builder: (context, state) =>
+              ContactsPage(picking: state.uri.queryParameters['pick'] == '1'),
+        ),
       GoRoute(
         path: '/bakery/:code',
         builder: (context, state) => const WelcomePage(),
@@ -138,6 +145,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     ? PreviewPage(role: role, view: view)
                     : LivePage(
                         view: view,
+                        newOrders: state.uri.queryParameters['show'] == 'new',
                         initialCode: bakeryCode(
                           state.uri.queryParameters['bakery'] ?? '',
                         ),

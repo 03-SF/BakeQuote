@@ -12,6 +12,10 @@ enum OrderStatus {
   cancelled,
 }
 
+/// `ready` becomes `Ready`.
+String orderStatusLabel(String status) =>
+    '${status[0].toUpperCase()}${status.substring(1)}';
+
 class RuleViolation implements Exception {
   const RuleViolation(this.message);
   final String message;

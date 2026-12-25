@@ -302,11 +302,22 @@ class SupabaseRequestRepository implements RequestRepository {
   }
 
   @override
-  Future<List<RequestRecord>> orders({String? after}) => guarded(() async {
-    var q = client.from('order_requests').select();
-    if (after != null) q = q.gt('id', after);
-    return [for (final r in await q.order('id').limit(20)) _record(r)];
-  });
+  Future<List<RequestRecord>> orders(OrderQuery query, {String? after}) =>
+      guarded(() async {
+        final rows = await client.rpc(
+          'list_orders',
+          params: {
+            'p_business_id': query.businessId,
+            'p_statuses': query.filter.statuses,
+            'p_search': query.search,
+            'p_date': query.date,
+            'p_sort': orderSort(query),
+            'p_after': after,
+            'p_limit': orderPageSize,
+          },
+        );
+        return [for (final r in rows) _record(r)];
+      });
   @override
   Future<RequestRecord> order(String id) => guarded(
     () async => _record(

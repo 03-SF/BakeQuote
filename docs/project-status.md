@@ -2,6 +2,24 @@
 
 Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 
+## Phase 3: Baker workspace
+
+Finished on the **local test backend**.
+
+- Orders can be searched by customer, phone, product or order number, filtered by status and date, and sorted. Longer lists load page by page.
+- The baker's calendar is a month grid showing how many orders and new requests each date has. Choosing a date lists them.
+- Contacts can be listed, searched, corrected and deleted, and one can be used when adding an order.
+- Faults fixed: orders were listed in random order; saving a contact again erased its private notes; adding an order could not record what was ordered; a lost reply could add an order twice.
+
+| Check (2026-12-26, Linux) | Result |
+|---|---|
+| `flutter test` (simulated data) | 97 passed |
+| Modeled SQL | 167 passed |
+| Database permissions (pgTAP) | 42 passed |
+| Full journey over the real API, with 60 extra orders | 112 passed |
+| App data layer against the same backend | 6 passed |
+| Browser walkthrough as a baker with 70 orders | Passed |
+
 ## Phase 2: Prices, quotes and payments
 
 Finished on the **local test backend**. The hosted Supabase project has not been touched.
@@ -96,4 +114,4 @@ One test product was corrected directly in the test database after the browser a
 
 ### Before using the hosted project
 
-Migrations `20261225000100` and `20261226000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.
+Migrations `20261225000100`, `20261226000100` and `20261227000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.

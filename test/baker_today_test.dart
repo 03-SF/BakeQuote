@@ -66,7 +66,7 @@ void main() {
     tester,
   ) async {
     await pumpToday(tester, timezone: 'Asia/Karachi', active: true);
-    expect(find.text('2026-12-25 · Asia/Karachi'), findsOneWidget);
+    expect(find.text('Fri 25 Dec 2026 · Asia/Karachi'), findsOneWidget);
     expect(find.text('No confirmed production for this date.'), findsOneWidget);
     expect(find.text('Open baker setup'), findsNothing);
   });

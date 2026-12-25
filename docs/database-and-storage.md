@@ -1,5 +1,9 @@
 # Database and storage
 
+## Baker workspace (migration 20261227000100)
+
+`order_requests.service_day` is the service date as text, generated from the snapshot, for sorting and indexes. `list_orders` serves both sides: with a bakery it requires its owner, without one it returns the caller's own requests. It pages by the last order seen, and matches search text literally. `baker_order_days` counts orders per date. `find_baker_contacts`, `save_baker_contact` and `delete_baker_contact` replace `upsert_baker_contact`.
+
 ## Quote expiry and balances (migration 20261226000100)
 
 `request_quotes` gains `valid_until` (bakery-local date, for display) and `expires_at` (the exact moment, for enforcement); both are null for estimates and older quotes. `revise_order_quote` takes `p_valid_days` (default 3, 1 to 30). `record_order_agreement` refuses an expired quote with SQLSTATE `BQ001`. `confirm_order` does not check expiry, because it already requires agreement to the current quote, which is only possible in time. `baker_today` returns `advance_paisa` with each order.

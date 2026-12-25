@@ -320,9 +320,70 @@ def manual(sara, ayesha, bilal):
     check(ayesha.rpc('cancel_manual_order', **drop)[0] == 200, 'Repeating that cancellation is safe')
     kept = ayesha.ok('add_manual_order', business_id=ayesha.bid, name='Walk-in', phone='0311', snapshot={'product_name': 'Manual order'},
                      total_paisa=250000, service_date=day(ayesha, 13), operation_id=str(uuid.uuid4()))
-    ayesha.ok('upsert_baker_contact', business_id=ayesha.bid, phone='0311 1', name='Walk-in')
-    check(bilal.rows('baker_contacts') == [] and sara.rows('baker_contacts') == [], 'Contacts are private to the bakery')
+    contact = ayesha.ok('save_baker_contact', business_id=ayesha.bid, id=None, phone='0311 1', name='Walk-in', notes='No nuts')
+    check(ayesha.rpc('save_baker_contact', business_id=ayesha.bid, id=None, phone='03111', name='Copy')[1] == {'code': '22023'}
+          and ayesha.rows('baker_contacts')[0]['notes'] == 'No nuts', 'Saving the same phone again does not wipe the notes')
+    spare = ayesha.ok('save_baker_contact', business_id=ayesha.bid, id=None, phone='+92 300 7654321', name='Zara Khan')
+    ayesha.ok('save_baker_contact', business_id=ayesha.bid, id=spare['id'], phone='+92 300 7654321', name='Zara Ahmed')
+    found = [ayesha.ok('find_baker_contacts', business_id=ayesha.bid, search=s) for s in ('ahmed', '0300-765', 'nuts', '%')]
+    check([[c['display_name'] for c in f] for f in found] == [['Zara Ahmed'], ['Zara Ahmed'], ['Walk-in'], []], 'Contacts are found by name, phone or note', found)
+    check(bilal.rows('baker_contacts') == [] and sara.rows('baker_contacts') == []
+          and bilal.rpc('find_baker_contacts', business_id=ayesha.bid)[1] == {'code': '42501'}
+          and bilal.rpc('save_baker_contact', business_id=ayesha.bid, id=contact['id'], phone='999', name='x')[1] == {'code': '42501'}
+          and bilal.rpc('save_baker_contact', business_id=bilal.bid, id=contact['id'], phone='999', name='x')[1] == {'code': '22023'}, 'Contacts are private to the bakery')
+    bilal.ok('delete_baker_contact', id=spare['id'])
+    check(len(ayesha.rows('baker_contacts')) == 2, 'Another baker cannot delete a contact')
+    ayesha.ok('delete_baker_contact', id=spare['id'])
+    check(len(ayesha.rows('baker_contacts')) == 1, 'Baker deletes a contact')
     return kept['id']
+
+
+def find_orders(sara, ayesha, bilal):
+    print('\n== Finding orders (60 more orders)')
+    names = ['Hina Malik', 'Omar Farooq', 'Zainab Noor']
+
+    def add(n):
+        return ayesha.ok('add_manual_order', business_id=ayesha.bid, name=names[n % 3], phone=f'0333-55500{n:02}', snapshot={'product_name': f'Tray {n}'},
+                         total_paisa=100000 + n, service_date=day(ayesha, 20 + n % 30), operation_id=str(uuid.uuid4()))
+    with ThreadPoolExecutor(6) as pool:
+        added = list(pool.map(add, range(60)))
+    references = {o['reference'] for o in added}
+    check(len(references) == 60 and all(re.fullmatch(r'BQ-[2-9A-HJKMNP-Z]{4}-[2-9A-HJKMNP-Z]{4}', r) for r in references), 'New orders get short, distinct numbers', sorted(references)[:2])
+
+    def pages(actor, **options):
+        rows, after = [], None
+        while True:
+            page = actor.ok('list_orders', after=after, **options)
+            rows += page
+            if len(page) < 20:
+                return rows
+            after = page[-1]['id']
+    bakery = dict(business_id=ayesha.bid)
+    everything = {o['id'] for o in ayesha.rows('order_requests', 'select=id')}
+    for sort, key, back in (('soonest', lambda o: (o['service_day'], o['created_at'], o['id']), False),
+                            ('latest', lambda o: (o['service_day'], o['created_at'], o['id']), True),
+                            ('newest', lambda o: (o['created_at'], o['id']), True)):
+        rows = pages(ayesha, sort=sort, **bakery)
+        check(len(rows) == len(everything) and {o['id'] for o in rows} == everything and rows == sorted(rows, key=key, reverse=back),
+              f'Every order appears once, in {sort} order, across {len(rows) // 20 + 1} pages')
+    target = added[37]
+    def ids(**options):
+        return [o['id'] for o in ayesha.ok('list_orders', **bakery, **options)]
+    short = target['reference'].replace('-', '').lower()
+    check(all(ids(search=s) == [target['id']] for s in ('tray 37', target['reference'], short, '0333-5550037', '+92 333 5550037')), 'One order is found by product, number or phone')
+    check(len(pages(ayesha, search='omar', **bakery)) == 20, 'All of one customer\'s orders are found')
+    check(set(ids(date=target['service_day'])) == {added[7]['id'], target['id']}, 'Orders are found by date')
+    check({o['status'] for o in pages(ayesha, statuses=['cancelled', 'declined'], **bakery)} == {'cancelled', 'declined'}, 'Orders are filtered by status')
+    check(ids(search='%') == [] and ids(search='_') == [], 'Search text is matched literally')
+    check(bilal.rpc('list_orders', **bakery)[1] == {'code': '42501'} and sara.rpc('list_orders', **bakery)[1] == {'code': '42501'}, 'Only the owner can list a bakery\'s orders')
+    mine = pages(sara)
+    check(mine and {o['customer_id'] for o in mine} == {sara.uid}, 'A customer lists only their own orders')
+    check(sara.rpc('list_orders', after=target['id'])[1] == {'code': '22023'}, 'A customer cannot page from someone else\'s order')
+    counted = {d['day']: d for d in ayesha.ok('baker_order_days', business_id=ayesha.bid, start=day(ayesha, 0), days=62)}
+    check(counted[target['service_day']] == {'day': target['service_day'], 'booked': 2, 'pending': 0}, 'The calendar counts orders per date', counted.get(target['service_day']))
+    check(bilal.rpc('baker_order_days', business_id=ayesha.bid, start=day(ayesha, 0), days=31)[1] == {'code': '42501'}, 'Another baker cannot count them')
+    dated = [o for d in counted for o in ayesha.ok('baker_today', business_id=ayesha.bid, date=d)['orders'] if o['due_at']]
+    check(any(o['due_time'] == '15:00' for o in dated), 'The day view gives the due time in bakery time')
 
 
 def chat(sara, ayesha, bilal, oid):
@@ -356,6 +417,7 @@ def run(config, accounts_file):
     expiry(sara, ayesha)
     last_slot(sara, bilal)
     kept = manual(sara, ayesha, bilal)
+    find_orders(sara, ayesha, bilal)
     chat(sara, ayesha, bilal, oid)
     if accounts_file:
         with open(accounts_file, 'w', encoding='utf-8') as out:

@@ -148,6 +148,8 @@ class RequestDraft {
       RequestDraft(id, businessId, revision, input);
 }
 
+const orderPageSize = 20;
+
 class DraftCache {
   const DraftCache(this.draft, this.uncertain);
   final RequestDraft draft;
@@ -199,6 +201,56 @@ class RequestRecord {
   int get total => _total ?? estimate.total;
 }
 
+/// Groups of orders a person can pick from the list.
+enum OrderFilter {
+  active('Active', ['pending', 'confirmed', 'baking', 'decorating', 'ready']),
+  pending('New', ['pending']),
+  confirmed('Confirmed', ['confirmed']),
+  baking('Baking', ['baking', 'decorating']),
+  ready('Ready', ['ready']),
+  delivered('Delivered', ['delivered'], finished: true),
+  closed('Cancelled', ['declined', 'withdrawn', 'cancelled'], finished: true),
+  past('Past', [
+    'delivered',
+    'declined',
+    'withdrawn',
+    'cancelled',
+  ], finished: true);
+
+  const OrderFilter(this.label, this.statuses, {this.finished = false});
+  final String label;
+  final List<String> statuses;
+  final bool finished;
+
+  static const forBaker = [
+    active,
+    pending,
+    confirmed,
+    baking,
+    ready,
+    delivered,
+    closed,
+  ];
+  static const forCustomer = [active, past];
+}
+
+/// What an order list shows. [businessId] is null for a customer's own orders.
+typedef OrderQuery = ({
+  String? businessId,
+  OrderFilter filter,
+  String search,
+  String? date,
+  bool newestFirst,
+});
+
+/// Unfinished orders start with the one needed soonest, finished ones with the
+/// most recent.
+String orderSort(OrderQuery query) => query.newestFirst
+    ? 'newest'
+    : query.filter.finished
+    ? 'latest'
+    : 'soonest';
+
 class RequestFailure implements Exception {
   const RequestFailure(this.message, {this.definite = false});
   final String message;
@@ -218,7 +270,9 @@ abstract interface class RequestRepository {
   Future<void> cleanup(RequestDraft draft);
   Future<void> removeUpload(String path);
   Future<String> image(String path);
-  Future<List<RequestRecord>> orders({String? after});
+
+  /// One page of [orderPageSize] orders, starting after the order [after].
+  Future<List<RequestRecord>> orders(OrderQuery query, {String? after});
   Future<RequestRecord> order(String id);
   Future<List<String>> events(String id);
 }

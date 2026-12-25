@@ -158,7 +158,8 @@ class FakeRequests implements RequestRepository {
   @override
   Future<String> image(String path) async => 'https://example.invalid/image';
   @override
-  Future<List<RequestRecord>> orders({String? after}) async => [];
+  Future<List<RequestRecord>> orders(OrderQuery query, {String? after}) async =>
+      [];
   @override
   Future<RequestRecord> order(String id) => throw UnimplementedError();
   @override
@@ -284,12 +285,20 @@ void main() {
       email: 'b@example.test',
       password: 'x',
     );
-    final order = (await SupabaseRequestRepository(
-      client,
-      await SharedPreferences.getInstance(),
-      'baker',
-      'test',
-    ).orders()).single;
+    final order =
+        (await SupabaseRequestRepository(
+              client,
+              await SharedPreferences.getInstance(),
+              'baker',
+              'test',
+            ).orders((
+              businessId: 'bakery',
+              filter: OrderFilter.active,
+              search: '',
+              date: null,
+              newestFirst: false,
+            )))
+            .single;
     expect(order.manual, isTrue);
     expect(order.total, 250000);
     expect(order.input.name, 'Walk-in');

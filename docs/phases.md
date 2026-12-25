@@ -1,6 +1,6 @@
 # BakeQuote: implementation phases
 
-Status: **approved by the owner** (2026-12-25). Phase 1 is finished. Phase 2 is finished and awaiting review; Phase 3 has not started. Results are in [project-status.md](project-status.md). Requirement IDs refer to [requirements.md](requirements.md).
+Status: **approved by the owner** (2026-12-25). On 2026-12-26 the owner approved Phases 3-7 in one run, without a stop between them. Phases 1-3 are finished. Results are in [project-status.md](project-status.md). Requirement IDs refer to [requirements.md](requirements.md).
 
 These phases cover only the work that is left. They assume the existing Flutter app and Supabase database are reused (decision D1). They replace the old project's Phase 1-10 numbering.
 

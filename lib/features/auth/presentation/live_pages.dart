@@ -10,6 +10,8 @@ import 'auth_pages.dart';
 import '../../discovery/discovery.dart';
 import '../../availability/availability.dart';
 import '../../baker/application/baker_providers.dart';
+import '../../baker/data/baker_operations_repository.dart';
+import '../../requests/domain/request.dart';
 import '../../requests/requests.dart';
 import '../../baker/presentation/baker_operations_page.dart';
 import '../../billing/presentation/account_lifecycle_panel.dart';
@@ -25,8 +27,14 @@ final accountImageProvider = FutureProvider.autoDispose.family<String, bool>((
 });
 
 class LivePage extends ConsumerWidget {
-  const LivePage({required this.view, this.initialCode, super.key});
+  const LivePage({
+    required this.view,
+    this.initialCode,
+    this.newOrders = false,
+    super.key,
+  });
   final String view;
+  final bool newOrders;
   final String? initialCode;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -39,9 +47,10 @@ class LivePage extends ConsumerWidget {
       return LiveAccount(key: ValueKey(profile.id), profile: profile);
     }
     if (view == 'orders') {
-      return RequestListPage(
-        role: profile.experience ?? 'customer',
-        key: ValueKey(profile.id),
+      return OrderListPage(
+        businessId: profile.businessId,
+        initialFilter: newOrders ? OrderFilter.pending : OrderFilter.active,
+        key: ValueKey('${profile.id}:$newOrders'),
       );
     }
     if (view == 'home' && profile.experience == 'customer') {
@@ -61,6 +70,25 @@ class LivePage extends ConsumerWidget {
                   key: ValueKey(workspace.id),
                   code: workspace.business['code'],
                   ownerId: workspace.id,
+                  dayNotes: (first, count) => {
+                    for (final day
+                        in (ref
+                                    .watch(
+                                      bakerOrderDaysProvider((
+                                        start: first,
+                                        days: count,
+                                      )),
+                                    )
+                                    .value ??
+                                const {})
+                            .entries)
+                      day.key: [
+                        if (day.value.booked > 0) '${day.value.booked} due',
+                        if (day.value.pending > 0) '${day.value.pending} new',
+                      ].join(', '),
+                  },
+                  dayDetails: (date) =>
+                      DayOrders(businessId: workspace.id, date: date),
                 ),
               ],
             ),

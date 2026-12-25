@@ -58,7 +58,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | AVL-1 | Set lead time, daily capacity and bakery timezone | Must | Written |
 | AVL-2 | Block and unblock dates | Must | Written |
 | AVL-3 | Show customers which dates are open, full or blocked | Must | Written |
-| AVL-4 | Show orders on the baker's calendar | Should | Partial |
+| AVL-4 | Show orders on the baker's calendar | Should | Written |
 
 ### M4. Finding a bakery
 
@@ -101,8 +101,8 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | OPS-2 | Add a manual order for a phone or walk-in customer | Must | Written |
 | OPS-3 | Keep private notes on an order | Must | Written |
 | OPS-4 | Record advances and see the remaining balance | Must | Written |
-| OPS-5 | Search and filter orders by status, date and customer | Must | Partial (Active/Past only, unsorted) |
-| OPS-6 | Keep, view and edit private customer contacts | Should | Partial (save only) |
+| OPS-5 | Search and filter orders by status, date and customer | Must | Written |
+| OPS-6 | Keep, view and edit private customer contacts | Should | Written |
 
 ### M8. Messages and notifications
 

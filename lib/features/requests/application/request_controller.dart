@@ -33,15 +33,13 @@ final requestImageProvider = FutureProvider.autoDispose.family<String, String>(
       (await ref.watch(requestRepositoryProvider.future)).image(path),
   retry: (_, _) => null,
 );
-final requestsProvider = FutureProvider.autoDispose<List<RequestRecord>>(
-  (ref) async => (await ref.watch(requestRepositoryProvider.future)).orders(),
-  retry: (_, _) => null,
-);
-final requestPageProvider = FutureProvider.autoDispose
-    .family<List<RequestRecord>, String>(
-      (ref, after) async => (await ref.watch(
+
+/// One page of an order list: the query, and the last order of the page before.
+final orderPageProvider = FutureProvider.autoDispose
+    .family<List<RequestRecord>, (OrderQuery, String?)>(
+      (ref, page) async => (await ref.watch(
         requestRepositoryProvider.future,
-      )).orders(after: after.isEmpty ? null : after),
+      )).orders(page.$1, after: page.$2),
       retry: (_, _) => null,
     );
 final requestDetailProvider = FutureProvider.autoDispose
@@ -344,7 +342,7 @@ class RequestController extends Notifier<RequestState> {
     );
     if (current()) {
       state = state.copy(draft: persisted, orderId: id, uncertain: false);
-      ref.invalidate(requestsProvider);
+      ref.invalidate(orderPageProvider);
     }
     try {
       await repo.cache(persisted);
@@ -370,7 +368,7 @@ class RequestController extends Notifier<RequestState> {
     if (!current()) return const RequestState();
     if (d.orderId != null) {
       await repo.cache(d);
-      if (current()) ref.invalidate(requestsProvider);
+      if (current()) ref.invalidate(orderPageProvider);
       return state.copy(
         draft: d,
         orderId: d.orderId,
