@@ -583,7 +583,11 @@ class _RequestListPageState extends ConsumerState<RequestListPage> {
                   child: ListTile(
                     title: Text('${r.reference}\n${r.status.toUpperCase()}'),
                     subtitle: Text(
-                      '${r.businessName} · ${r.productName}\n${r.input.date} · Original estimate ${requestMoney(r.estimate.total)}',
+                      '${r.businessName} · ${r.productName}\n${r.input.date} · ${r.manual
+                          ? 'Price'
+                          : r.currentQuoteVersion > 1
+                          ? 'Quote'
+                          : 'Estimate'} ${requestMoney(r.total)}',
                     ),
                     onTap: () =>
                         context.push('/live/${widget.role}/requests/${r.id}'),
@@ -630,11 +634,15 @@ class RequestDetailsPage extends ConsumerWidget {
               Text(r.status.toUpperCase()),
               Text(r.businessName),
               Text(
-                '${r.productName} · ${r.variant} · Quantity ${r.input.quantity}',
+                r.manual
+                    ? r.productName
+                    : '${r.productName} · ${r.variant} · Quantity ${r.input.quantity}',
               ),
               for (final option in r.options) Text(option),
               Text(
-                'Service date: ${r.input.date}\n${r.input.fulfilment}\n${r.input.address}',
+                r.manual
+                    ? 'Service date: ${r.input.date}'
+                    : 'Service date: ${r.input.date}\n${r.input.fulfilment}\n${r.input.address}',
               ),
               Text('Contact: ${r.input.name}\n${r.input.phone}'),
               Text('Bakery timezone: ${r.timezone}'),
@@ -643,11 +651,16 @@ class RequestDetailsPage extends ConsumerWidget {
                 Text('Pickup address: ${r.pickupAddress}'),
               Text(r.input.message),
               Text(r.input.instructions),
-              const Text('Original request estimate'),
-              EstimateView(r.estimate, pending: r.status == 'pending'),
+              if (r.manual)
+                Text('Price: ${requestMoney(r.total)}')
+              else ...[
+                const Text('Original request estimate'),
+                EstimateView(r.estimate, pending: r.status == 'pending'),
+              ],
               OrderActionPanel(orderId: id, record: r),
               OrderSynchronizationPanel(orderId: id),
-              if (r.status != 'declined' &&
+              if (!r.manual &&
+                  r.status != 'declined' &&
                   r.status != 'withdrawn' &&
                   r.status != 'cancelled')
                 OrderCommunicationPanel(orderId: id),
@@ -970,9 +983,41 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
     if (success) operationId = null;
   }
 
+  Future<void> cancelManual() async {
+    final agreed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Cancel this manual order?'),
+        content: const Text('This frees its slot and cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep order'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Cancel order'),
+          ),
+        ],
+      ),
+    );
+    if (agreed != true || !mounted) return;
+    final version = widget.record.version;
+    final key = operationId ??= const Uuid().v4();
+    final success = await run(
+      (repo) => repo.cancelManual(
+        id: widget.orderId,
+        version: version,
+        operationId: key,
+      ),
+    );
+    if (success) operationId = null;
+  }
+
   Future<void> reschedule(Map<String, dynamic> schedule) async {
     final currentDate = DateTime.tryParse(schedule['date'] as String? ?? '');
-    final currentTime = (schedule['time'] as String? ?? '').split(':');
+    // Manual orders start without a due time, so offer noon.
+    final currentTime = (schedule['time'] as String? ?? '12:00').split(':');
     if (currentDate == null || currentTime.length != 2) {
       setState(
         () => message =
@@ -1073,6 +1118,11 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
           OutlinedButton(
             onPressed: locked ? null : () => reschedule(schedule.asData!.value),
             child: const Text('Reschedule order'),
+          ),
+        if (isBaker && r.manual && (confirmed || baking))
+          OutlinedButton(
+            onPressed: locked ? null : cancelManual,
+            child: const Text('Cancel manual order'),
           ),
         cancellationState.when(
           data: (status) => Column(

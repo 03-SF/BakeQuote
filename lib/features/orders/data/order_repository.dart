@@ -176,6 +176,16 @@ class OrderRepository {
     'p_action': action,
     'p_operation_id': operationId,
   });
+
+  Future<Map<String, dynamic>> cancelManual({
+    required String id,
+    required int version,
+    required String operationId,
+  }) async => await _rpc<Map<String, dynamic>>('cancel_manual_order', {
+    'p_order_id': id,
+    'p_expected_version': version,
+    'p_operation_id': operationId,
+  });
 }
 
 final orderRepositoryProvider = FutureProvider.autoDispose<OrderRepository>((

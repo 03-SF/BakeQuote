@@ -56,7 +56,7 @@ class BakerOperationsRepository {
             status: row['status'],
             date: row['snapshot']['service_date'],
             name: row['snapshot']['contact_name'] ?? 'Manual customer',
-            totalPaisa: row['snapshot']['estimate']['total_paisa'],
+            totalPaisa: row['total_paisa'],
             dueAt: row['due_at'],
           ),
       ],

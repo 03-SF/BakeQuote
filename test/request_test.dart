@@ -224,6 +224,118 @@ void main() {
       );
     },
   );
+  test('Manual orders load without app-order fields', () async {
+    SharedPreferences.setMockInitialValues({});
+    final client = SupabaseClient(
+      'http://localhost',
+      'key',
+      httpClient: MockClient((request) async {
+        final auth = request.url.path.contains('/auth/');
+        return http.Response(
+          jsonEncode(
+            auth
+                ? {
+                    'access_token': 'token',
+                    'token_type': 'bearer',
+                    'expires_in': 3600,
+                    'refresh_token': 'refresh',
+                    'user': {
+                      'id': 'baker',
+                      'aud': 'authenticated',
+                      'app_metadata': {},
+                      'user_metadata': {},
+                      'created_at': '2026-12-25T00:00:00Z',
+                    },
+                  }
+                : [
+                    {
+                      'id': 'manual',
+                      'reference': 'BQ-2',
+                      'status': 'confirmed',
+                      'source': 'manual',
+                      'created_at': '2026-12-25',
+                      'total_paisa': 250000,
+                      'snapshot': {
+                        'product_name': 'Manual order',
+                        'contact_name': 'Walk-in',
+                        'service_date': '2027-01-01',
+                        'estimate': {
+                          'subtotal_paisa': 250000,
+                          'delivery_paisa': 0,
+                          'total_paisa': 250000,
+                          'lines': [],
+                        },
+                      },
+                    },
+                  ],
+          ),
+          200,
+          headers: {'content-type': 'application/json'},
+          request: request,
+        );
+      }),
+      authOptions: const AuthClientOptions(
+        authFlowType: AuthFlowType.implicit,
+        autoRefreshToken: false,
+      ),
+    );
+    addTearDown(client.dispose);
+    await client.auth.signInWithPassword(
+      email: 'b@example.test',
+      password: 'x',
+    );
+    final order = (await SupabaseRequestRepository(
+      client,
+      await SharedPreferences.getInstance(),
+      'baker',
+      'test',
+    ).orders()).single;
+    expect(order.manual, isTrue);
+    expect(order.total, 250000);
+    expect(order.input.name, 'Walk-in');
+  });
+  testWidgets('Only manual orders offer direct cancellation', (tester) async {
+    for (final manual in [true, false]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey(manual),
+          overrides: [
+            authControllerProvider.overrideWith(BakerAuthStub.new),
+            orderQuotesProvider.overrideWith((ref, id) async => []),
+            orderCancellationProvider.overrideWith((ref, id) async => null),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: OrderActionPanel(
+                orderId: 'order',
+                record: RequestRecord(
+                  'order',
+                  'BQ-1',
+                  'confirmed',
+                  '2026-12-25',
+                  'Bakery',
+                  'Cake',
+                  input,
+                  '',
+                  const [],
+                  estimate,
+                  'Asia/Karachi',
+                  '',
+                  '',
+                  manual: manual,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Cancel manual order'),
+        manual ? findsOneWidget : findsNothing,
+      );
+    }
+  });
   testWidgets('Baker can mark Baking and legacy Decorating orders Ready', (
     tester,
   ) async {

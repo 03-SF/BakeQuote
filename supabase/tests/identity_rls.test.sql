@@ -23,9 +23,9 @@ select lives_ok($$select public.complete_identity('customer','Customer','','')$$
 select throws_ok($$select public.complete_identity('admin','Admin','','')$$,'22023',null,'No operator/admin onboarding');
 select throws_ok($$select public.complete_identity('baker','Customer','','Other bakery')$$,'42501',null,'Initial experience cannot silently switch');
 select is((select count(*)::int from public.profiles),1,'Only own profile visible');
-select is((with changed as (update public.profiles set display_name='Intruder' where id='10000000-0000-0000-0000-000000000002' returning id) select count(*)::int from changed),0,'Cannot update another profile');
+with changed as (update public.profiles set display_name='Intruder' where id='10000000-0000-0000-0000-000000000002' returning id) select is((select count(*)::int from changed),0,'Cannot update another profile');
 select throws_ok($$update public.profiles set initial_experience='baker'$$,'42501',null,'Cannot update role column');
-select lives_ok($$update public.profiles set phone='123',locale='ur'$$,'Own safe profile fields editable');
+select lives_ok($$update public.profiles set phone='123',locale='en'$$,'Own safe profile fields editable');
 
 select set_config('request.jwt.claims','{"sub":"10000000-0000-0000-0000-000000000002","role":"authenticated"}',true);
 select lives_ok($$select public.complete_identity('baker','Baker A','','Bakery A')$$,'Baker creates owned private draft');
@@ -34,7 +34,7 @@ select is((select onboarding_complete from public.businesses),false,'Full onboar
 select set_config('request.jwt.claims','{"sub":"10000000-0000-0000-0000-000000000003","role":"authenticated"}',true);
 select lives_ok($$select public.complete_identity('baker','Baker B','','Bakery B')$$,'Second baker onboarding');
 select is((select count(*)::int from public.businesses),1,'Second baker sees only own business');
-select is((with changed as (update public.businesses set name='Intruder' where owner_id='10000000-0000-0000-0000-000000000002' returning id) select count(*)::int from changed),0,'Baker cannot alter another business');
+with changed as (update public.businesses set name='Intruder' where owner_id='10000000-0000-0000-0000-000000000002' returning id) select is((select count(*)::int from changed),0,'Baker cannot alter another business');
 select throws_ok($$update public.businesses set owner_id='10000000-0000-0000-0000-000000000002'$$,'42501',null,'Cannot transfer ownership');
 select throws_ok($$update public.businesses set onboarding_complete=true$$,'42501',null,'Cannot self-publish completed onboarding');
 select throws_ok($$insert into storage.objects(bucket_id,name) values('order-references','10000000-0000-0000-0000-000000000003/reference.png')$$,'42501',null,'Private order uploads denied until membership exists');

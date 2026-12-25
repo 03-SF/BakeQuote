@@ -1,0 +1,344 @@
+"""Full order journey with three real accounts on the LOCAL Supabase stack.
+
+Signs up one customer and two bakers through Auth, verifies them from the local
+mail catcher, then drives every order path through the public HTTP API exactly
+as the app does. Refuses to run against anything but a local stack.
+
+  npx supabase start
+  python3 scripts/verify_journey.py            # prints PASS/FAIL per check
+"""
+import argparse
+import datetime as dt
+import html
+import json
+import re
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit
+from backend_setup import SetupError, load_live_config
+from verify_backend import Api, PNG
+
+MAIL = 'http://127.0.0.1:54324'
+TIMEZONE = 'Asia/Karachi'
+failures = []
+passed = 0
+
+
+def check(condition, label, detail=None):
+    global passed
+    if condition:
+        passed += 1
+        print('PASS:', label)
+    else:
+        failures.append(label)
+        print('FAIL:', label, '' if detail is None else f'-> {detail}')
+    return bool(condition)
+
+
+class Actor(Api):
+    def rpc(self, name, /, **params):
+        return self.call('POST', '/rest/v1/rpc/' + name,
+                         {'p_' + k: v for k, v in params.items()}, include_error_code=True)
+
+    def ok(self, name, /, **params):
+        status, value = self.rpc(name, **params)
+        if status not in (200, 204):
+            raise AssertionError(f'{name} failed: {status} {value}')
+        return value
+
+    def rows(self, table, query=''):
+        status, value = self.call('GET', f'/rest/v1/{table}?{query}')
+        if status != 200:
+            raise AssertionError(f'read {table} failed: {status}')
+        return value
+
+    def order(self, oid):
+        return self.rows('order_requests', 'id=eq.' + oid)[0]
+
+
+def mail_link(address):
+    """Return the verification link from the newest mail to this address."""
+    for _ in range(40):
+        with urllib.request.urlopen(f'{MAIL}/api/v1/search?query=to:{address}', timeout=5) as r:
+            found = json.load(r)['messages']
+        if found:
+            with urllib.request.urlopen(f'{MAIL}/api/v1/message/{found[0]["ID"]}', timeout=5) as r:
+                body = json.load(r)
+            link = re.search(r'https?://[^"\s]+/verify\?[^"\s]+', body['HTML'] or body['Text'])
+            return html.unescape(link.group(0))
+        time.sleep(0.25)
+    raise AssertionError('No verification email arrived')
+
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *_):
+        return None
+
+
+def sign_up(public, role, name, bakery, run):
+    email, password = f'{name.lower()}.{run}@example.test', 'Test-' + uuid.uuid4().hex
+    status, _ = public.call('POST', '/auth/v1/signup', {
+        'email': email, 'password': password, 'data': {'display_name': name}})
+    check(status == 200, f'{name} registers')
+    status, _ = public.call('POST', '/auth/v1/token?grant_type=password', {'email': email, 'password': password})
+    check(status == 400, f'{name} cannot sign in before verifying the email')
+    try:
+        urllib.request.build_opener(NoRedirect).open(mail_link(email), timeout=10)
+    except urllib.error.HTTPError as redirect:
+        if redirect.code not in (302, 303):
+            raise
+    status, login = public.call('POST', '/auth/v1/token?grant_type=password', {'email': email, 'password': password})
+    check(status == 200, f'{name} signs in after verifying')
+    actor = Actor(public.url, public.key, login['access_token'])
+    actor.uid, actor.email, actor.password = login['user']['id'], email, password
+    actor.ok('complete_identity', experience=role, name=name, phone='', business_name=bakery)
+    return actor
+
+
+def open_bakery(baker, capacity):
+    row = baker.rows('businesses')[0]
+    baker.bid, baker.code = row['id'], row['code']
+    ids = {k: str(uuid.uuid4()) for k in ('product', 'size', 'flavour', 'finish', 'extra', 'zone')}
+    baker.ids = ids
+    details = dict(row, description='Custom cakes', owner_name='Private owner', contact_phone='03001234567',
+                   location='Lahore', pickup_address='12 Private Street', pickup_enabled=True,
+                   delivery_enabled=True, minimum_paisa=0)
+    option = lambda key, kind, label, price: {'id': ids[key], 'kind': kind, 'label': label, 'price_paisa': price, 'active': True}
+    revision = baker.ok('save_baker_workspace', business_id=baker.bid, revision=row['revision'], business=details, products=[{
+        'id': ids['product'], 'name': 'Chocolate cake', 'description': '', 'kind': 'cake', 'active': True, 'minimum_quantity': 1,
+        'variants': [{'id': ids['size'], 'label': '2 lb', 'units': 907, 'price_paisa': 300000, 'active': True}],
+        'options': [option('flavour', 'flavour', 'Belgian', 0), option('finish', 'finish', 'Buttercream', 50000), option('extra', 'extra', 'Topper', 30000)]}],
+        zones=[{'id': ids['zone'], 'name': 'Gulberg', 'fee_paisa': 30000, 'active': True}])
+    baker.ok('activate_business', business_id=baker.bid, revision=revision)
+    settings = baker.ok('owner_availability', business_id=baker.bid)
+    baker.ok('save_availability', business_id=baker.bid, revision=settings['revision'], timezone=TIMEZONE, lead_days=2, capacity=capacity)
+    baker.today = dt.date.fromisoformat(baker.ok('owner_availability', business_id=baker.bid)['today'])
+
+
+def day(baker, offset):
+    return (baker.today + dt.timedelta(days=offset)).isoformat()
+
+
+def request_order(customer, baker, date, image=False, **changes):
+    draft = customer.ok('open_request_draft', business_id=baker.bid)
+    paths = []
+    if image:
+        path = f"{customer.uid}/{draft['id']}/{uuid.uuid4()}.png"
+        customer.ok('register_request_upload', draft_id=draft['id'], path=path)
+        status, _ = customer.call('POST', '/storage/v1/object/order-references/' + path, PNG, 'image/png')
+        check(status == 200, 'Customer uploads a private reference image')
+        paths = [path]
+    body = {'product_id': baker.ids['product'], 'variant_id': baker.ids['size'],
+            'option_ids': [baker.ids['flavour'], baker.ids['finish'], baker.ids['extra']], 'quantity': 1,
+            'service_date': date, 'fulfilment': 'delivery', 'zone_id': baker.ids['zone'], 'address': '5 Main Road',
+            'contact_name': 'Sara', 'phone': '03007654321', 'cake_message': 'Happy Birthday',
+            'instructions': 'Blue flowers', 'attachments': paths, **changes}
+    draft = customer.ok('save_request_draft', id=draft['id'], revision=draft['revision'], input=body)
+    draft = customer.ok('review_request', id=draft['id'], revision=draft['revision'])
+    oid = customer.ok('submit_request', id=draft['id'], review_token=draft['review_token'])
+    check(customer.ok('submit_request', id=draft['id'], review_token=draft['review_token']) == oid,
+          'Submitting twice returns the same order')
+    return oid
+
+
+def quote(baker, oid, total):
+    version = baker.order(oid)['current_quote_version']
+    baker.ok('revise_order_quote', order_id=oid, expected_version=version, reason='Custom design', estimate={
+        'subtotal_paisa': total, 'delivery_paisa': 0, 'total_paisa': total, 'currency': 'PKR',
+        'lines': [{'label': 'Exact quote', 'amount_paisa': total}]})
+
+
+def agree(customer, oid):
+    customer.ok('record_order_agreement', order_id=oid, quote_version=customer.order(oid)['current_quote_version'], basis='I agree')
+
+
+def confirm_args(baker, oid, at='15:00'):
+    row = baker.order(oid)
+    return dict(order_id=oid, expected_version=row['version'], quote_version=row['current_quote_version'],
+                local_time=at, operation_id=str(uuid.uuid4()))
+
+
+def confirmed(customer, baker, date, **changes):
+    oid = request_order(customer, baker, date, **changes)
+    agree(customer, oid)
+    baker.ok('confirm_order_local', **confirm_args(baker, oid))
+    return oid
+
+
+def move(actor, oid, status):
+    return actor.rpc('transition_order', order_id=oid, expected_version=actor.order(oid)['version'],
+                     next_status=status, operation_id=str(uuid.uuid4()))
+
+
+def cancel(actor, oid, action):
+    return actor.rpc('cancellation_command', order_id=oid, expected_version=actor.order(oid)['version'],
+                     action=action, operation_id=str(uuid.uuid4()))
+
+
+def slot(baker, date):
+    return baker.ok('bakery_availability', code=baker.code, start=date, days=1)['days'][0]['state']
+
+
+def main_journey(sara, ayesha, bilal):
+    print('\n== Request to Delivered')
+    date = day(ayesha, 5)
+    oid = request_order(sara, ayesha, date, image=True)
+    row = sara.order(oid)
+    check(row['status'] == 'pending' and row['snapshot']['estimate']['total_paisa'] == 410000, 'Request is Pending with a server estimate of PKR 4,100')
+    check(slot(ayesha, date) == 'available', 'Pending request does not use capacity')
+    check(row['snapshot']['pickup_address'] == '', 'Delivery order does not reveal the pickup address')
+    check(bilal.rows('order_requests', 'id=eq.' + oid) == [], 'Another baker cannot see the order')
+    path = row['snapshot']['attachments'][0]
+    get = '/storage/v1/object/authenticated/order-references/' + path
+    check(ayesha.call('GET', get)[0] == 200, 'The order\'s baker can open the reference image')
+    check(bilal.call('GET', get)[0] != 200, 'Another baker cannot open the reference image')
+    agree(sara, oid)
+    quote(ayesha, oid, 580000)
+    check(sara.order(oid)['agreed_quote_version'] is None, 'A revised quote cancels the earlier agreement')
+    check(ayesha.rpc('confirm_order_local', **confirm_args(ayesha, oid))[0] != 200, 'Cannot confirm without agreement to the current quote')
+    agree(sara, oid)
+    args = confirm_args(ayesha, oid)
+    check(bilal.rpc('confirm_order_local', **args)[1] == {'code': '42501'}, 'Another baker cannot confirm the order')
+    ayesha.ok('confirm_order_local', **args)
+    check(ayesha.ok('confirm_order_local', **args)['id'] == oid, 'Repeating a confirmation is safe')
+    due = dt.datetime.fromisoformat(sara.order(oid)['due_at'])
+    check(due.astimezone(dt.timezone(dt.timedelta(hours=5))).strftime('%Y-%m-%d %H:%M') == date + ' 15:00', 'Due time is stored in bakery time')
+    status, _ = ayesha.rpc('record_order_advance', order_id=oid, amount_paisa=500000)
+    check(status == 200, 'Advance of PKR 5,000 is accepted on a PKR 5,800 quote', _)
+    status, _ = ayesha.rpc('record_order_advance', order_id=oid, amount_paisa=580001)
+    check(status != 200, 'Advance above the quoted price is rejected')
+    ayesha.ok('add_order_private_note', order_id=oid, body='Private baker note')
+    check(sara.rows('order_private_notes') == [], 'Customer cannot see private notes')
+    listed = [o for o in ayesha.ok('baker_today', business_id=ayesha.bid, date=date)['orders'] if o['id'] == oid]
+    check(listed and listed[0].get('total_paisa') == 580000, 'Day view shows the agreed price, not the first estimate')
+    check(move(sara, oid, 'baking')[0] != 200, 'Customer cannot move production')
+    check(move(ayesha, oid, 'delivered')[0] != 200, 'Production steps cannot be skipped')
+    for step in ('baking', 'ready', 'delivered'):
+        check(move(ayesha, oid, step)[0] == 200, 'Baker moves the order to ' + step)
+    check(sara.rpc('submit_order_review', order_id=oid, rating=5, body='Lovely')[0] == 200, 'Customer reviews the delivered order')
+    check(sara.rpc('submit_order_review', order_id=oid, rating=1, body='')[0] != 200, 'A second review is rejected')
+    return oid
+
+
+def other_paths(sara, ayesha, bilal):
+    print('\n== Withdraw, decline, reschedule, cancel')
+    a = request_order(sara, ayesha, day(ayesha, 6))
+    check(ayesha.rpc('cancel_manual_order', order_id=a, expected_version=1, operation_id=str(uuid.uuid4()))[0] != 200, 'Baker cannot use the manual cancellation on an app order')
+    check(move(sara, a, 'withdrawn')[0] == 200, 'Customer withdraws a Pending request')
+    b = request_order(sara, ayesha, day(ayesha, 6))
+    check(move(ayesha, b, 'declined')[0] == 200, 'Baker declines a Pending request')
+    today = ayesha.ok('baker_today', business_id=ayesha.bid, date=day(ayesha, 6))
+    check(today['orders'] == [], 'Day view leaves out withdrawn and declined requests', [o['status'] for o in today['orders']])
+    old, new = day(ayesha, 7), day(ayesha, 8)
+    c = confirmed(sara, ayesha, old)
+    status, _ = ayesha.rpc('reschedule_order_local', order_id=c, expected_version=ayesha.order(c)['version'], service_date=new, local_time='18:30', operation_id=str(uuid.uuid4()))
+    row = sara.order(c)
+    check(status == 200 and row['snapshot']['service_date'] == new and row['due_at'].startswith(new + 'T13:30'), 'Reschedule moves both date and due time')
+    check(cancel(sara, c, 'request')[0] == 200, 'Customer asks to cancel')
+    check(move(ayesha, c, 'baking')[0] != 200, 'Production waits while a cancellation is open')
+    check(cancel(sara, c, 'approve')[0] != 200, 'Customer cannot approve their own cancellation')
+    check(cancel(ayesha, c, 'reject')[0] == 200 and sara.order(c)['status'] == 'confirmed', 'Baker rejects; order stays Confirmed')
+    d = confirmed(sara, ayesha, day(ayesha, 9))
+    cancel(sara, d, 'request')
+    check(cancel(ayesha, d, 'approve')[0] == 200 and sara.order(d)['status'] == 'cancelled', 'Baker approves; order is Cancelled')
+
+
+def last_slot(sara, bilal):
+    print('\n== Two orders racing for the last slot (capacity 1)')
+    for attempt in range(5):
+        date = day(bilal, 10 + attempt)
+        orders = [request_order(sara, bilal, date) for _ in range(2)]
+        for oid in orders:
+            agree(sara, oid)
+        calls, gate = [confirm_args(bilal, oid) for oid in orders], threading.Barrier(2, timeout=10)
+
+        def go(args):
+            gate.wait()
+            return bilal.rpc('confirm_order_local', **args)
+        with ThreadPoolExecutor(2) as pool:
+            results = list(pool.map(go, calls))
+        check(sorted(s == 200 for s, _ in results) == [False, True] and slot(bilal, date) == 'full',
+              f'Race {attempt + 1}: exactly one order gets the last slot', results if sum(s == 200 for s, _ in results) != 1 else None)
+
+
+def manual(sara, ayesha, bilal):
+    print('\n== Manual orders and contacts')
+    row = ayesha.ok('add_manual_order', business_id=ayesha.bid, name='Walk-in', phone='0311', snapshot={'product_name': 'Manual order'},
+                    total_paisa=250000, service_date=day(ayesha, 12), operation_id=str(uuid.uuid4()))
+    check(row['status'] == 'confirmed' and row['customer_id'] is None, 'Baker adds a manual order without a customer account')
+    check(ayesha.rpc('send_order_message', order_id=row['id'], client_message_id=str(uuid.uuid4()), body='hi')[0] != 200, 'Manual orders have no chat')
+    drop = dict(order_id=row['id'], expected_version=row['version'], operation_id=str(uuid.uuid4()))
+    check(bilal.rpc('cancel_manual_order', **drop)[1] == {'code': '42501'}, 'Another baker cannot cancel it')
+    status, error = ayesha.rpc('cancel_manual_order', **drop)
+    check(status == 200 and slot(ayesha, day(ayesha, 12)) == 'available', 'Baker can cancel a manual order, which frees the slot', error)
+    check(ayesha.rpc('cancel_manual_order', **drop)[0] == 200, 'Repeating that cancellation is safe')
+    kept = ayesha.ok('add_manual_order', business_id=ayesha.bid, name='Walk-in', phone='0311', snapshot={'product_name': 'Manual order'},
+                     total_paisa=250000, service_date=day(ayesha, 13), operation_id=str(uuid.uuid4()))
+    ayesha.ok('upsert_baker_contact', business_id=ayesha.bid, phone='0311 1', name='Walk-in')
+    check(bilal.rows('baker_contacts') == [] and sara.rows('baker_contacts') == [], 'Contacts are private to the bakery')
+    return kept['id']
+
+
+def chat(sara, ayesha, bilal, oid):
+    print('\n== Chat, report and block')
+    message = dict(order_id=oid, client_message_id=str(uuid.uuid4()), body='Is it ready?')
+    first = sara.ok('send_order_message', **message)
+    check(sara.ok('send_order_message', **message)['id'] == first['id'], 'Resending a message does not duplicate it')
+    check(len(ayesha.rows('order_messages', 'order_id=eq.' + oid)) == 1 and bilal.rows('order_messages') == [], 'Only the two participants see the chat')
+    check(len(ayesha.rows('notifications')) == 1, 'The baker is notified of the message')
+    check(bilal.rpc('report_order', order_id=oid, category='spam', body='x')[0] != 200, 'A stranger cannot report the order')
+    check(sara.rpc('report_order', order_id=oid, category='other', body='Late')[0] == 200, 'A participant can report the order')
+    sara.ok('block_order_participant', order_id=oid)
+    check(ayesha.rpc('send_order_message', order_id=oid, client_message_id=str(uuid.uuid4()), body='hi')[0] != 200, 'A blocked person cannot send messages')
+
+
+def run(config, accounts_file):
+    if urlsplit(config['SUPABASE_URL']).hostname not in ('127.0.0.1', 'localhost'):
+        raise SetupError('This runner creates accounts and orders, so it only runs against a local stack.')
+    public, stamp = Actor(config['SUPABASE_URL'], config['SUPABASE_PUBLISHABLE_KEY']), uuid.uuid4().hex[:8]
+    print('== Accounts')
+    sara = sign_up(public, 'customer', 'Sara', '', stamp)
+    ayesha = sign_up(public, 'baker', 'Ayesha', "Ayesha's Bakery", stamp)
+    bilal = sign_up(public, 'baker', 'Bilal', "Bilal's Bakery", stamp)
+    check(public.call('GET', '/rest/v1/order_requests')[0] in (401, 403), 'Signed-out visitors cannot read orders')
+    open_bakery(ayesha, 5)
+    open_bakery(bilal, 1)
+    shown = public.ok('public_business', code=ayesha.code)
+    check(shown['name'] == "Ayesha's Bakery" and not {'owner_id', 'owner_name', 'contact_phone', 'pickup_address'} & set(shown), 'Public bakery page hides private details')
+    oid = main_journey(sara, ayesha, bilal)
+    other_paths(sara, ayesha, bilal)
+    last_slot(sara, bilal)
+    kept = manual(sara, ayesha, bilal)
+    chat(sara, ayesha, bilal, oid)
+    if accounts_file:
+        with open(accounts_file, 'w', encoding='utf-8') as out:
+            json.dump({'order': oid, 'manual': kept, **{n: {'email': a.email, 'password': a.password, 'id': a.uid, 'business': getattr(a, 'bid', None), 'code': getattr(a, 'code', None)}
+                       for n, a in (('customer', sara), ('baker', ayesha), ('other', bilal))}}, out)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument('--config', default='config/local.json')
+    parser.add_argument('--accounts-file', help='Write the throwaway local accounts here for the app-level tests')
+    args = parser.parse_args()
+    try:
+        run(load_live_config(args.config), args.accounts_file)
+    except SetupError as error:
+        print('BLOCKED:', error)
+        return 2
+    except AssertionError as error:
+        failures.append(str(error))
+        print('STOPPED:', error)
+    print(f'\n{passed} passed, {len(failures)} failed')
+    for label in failures:
+        print('  -', label)
+    return 1 if failures else 0
+
+
+if __name__ == '__main__':
+    sys.exit(main())

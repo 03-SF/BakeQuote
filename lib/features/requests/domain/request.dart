@@ -173,7 +173,9 @@ class RequestRecord {
     this.currentQuoteVersion = 1,
     this.agreedQuoteVersion,
     this.dueAt,
-  });
+    this.manual = false,
+    int? total,
+  }) : _total = total;
   final String id,
       reference,
       status,
@@ -188,6 +190,13 @@ class RequestRecord {
   final int version, currentQuoteVersion;
   final int? agreedQuoteVersion;
   final String? dueAt;
+
+  /// Entered by the baker: no customer account, options or conversation.
+  final bool manual;
+  final int? _total;
+
+  /// The price that currently applies; [estimate] stays as first requested.
+  int get total => _total ?? estimate.total;
 }
 
 class RequestFailure implements Exception {
