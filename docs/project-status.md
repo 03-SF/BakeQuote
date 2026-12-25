@@ -19,6 +19,8 @@ Finished on the **local test backend**.
 | App data layer | 9 passed |
 | Server functions against stand-ins, and `remove-files` in the real server runtime (Deno) | 5 passed; started and answered |
 | Deleting, a wrong password, the data file and the kept orders in a browser | Passed |
+| Applying migrations `20261225000100` to `20261231000100` to a database with 17 older orders | Nothing lost; old accounts list, export and delete |
+| GitHub: app tests, database tests, Android debug build (`a97305e`) | Passed |
 | Saving the data file on a real phone | **Not tested** |
 
 Online, deletion stays off until `remove-files` runs there: [server-functions.md](server-functions.md). The legal position is not confirmed ([decisions.md](decisions.md), Phase 7).
