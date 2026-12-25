@@ -85,3 +85,5 @@ class CommunicationFailure implements Exception {
   const CommunicationFailure(this.message);
   final String message;
 }
+
+typedef OrderReview = ({int rating, String body, bool hidden});

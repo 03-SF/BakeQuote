@@ -67,7 +67,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | DSC-1 | Open a bakery by code or shared link, including through login | Must | Written |
 | DSC-2 | View the bakery profile, menu, prices and delivery areas | Must | Written |
 | DSC-3 | Save bakeries and see recent ones | Should | Written |
-| DSC-4 | See a bakery's reviews and average rating | Should | Missing |
+| DSC-4 | See a bakery's reviews and average rating | Should | Written |
 
 ### M5. Order requests
 
@@ -113,7 +113,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | MSG-3 | New messages appear without a manual refresh | Should | Written |
 | MSG-4 | Share images in chat | Should | Written |
 | MSG-5 | In-app notifications list | Must | Written |
-| MSG-6 | Push notifications for requests, quotes, status changes and messages | Must | Partly |
+| MSG-6 | Push notifications for requests, quotes, status changes and messages | Must | Partial (real phones need the owner's Firebase and Apple accounts) |
 
 ### M9. Reviews and safety
 
@@ -121,7 +121,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 |---|---|---|---|
 | SAF-1 | Customer reviews their own delivered order, once | Should | Written |
 | SAF-2 | Report an order or conversation, and block a participant | Must | Written |
-| SAF-3 | A support operator can see and act on reports (**New**) | Must | Missing |
+| SAF-3 | A support operator can see and act on reports (**New**) | Must | Written |
 
 ### M10. Plans and billing
 

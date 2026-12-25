@@ -17,6 +17,14 @@ final discoveryRepositoryProvider = Provider<DiscoveryRepository>((ref) {
   );
 });
 
+final bakeryReviewsProvider = FutureProvider.autoDispose
+    .family<List<BakeryReview>, ({String code, int? before})>(
+      (ref, page) => ref
+          .watch(discoveryRepositoryProvider)
+          .reviews(page.code, before: page.before),
+      retry: (_, _) => null,
+    );
+
 class DiscoveryState {
   const DiscoveryState({
     this.bakery,

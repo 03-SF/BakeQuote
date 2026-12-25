@@ -12,6 +12,7 @@ import '../../baker/application/baker_providers.dart';
 import '../../baker/data/baker_operations_repository.dart';
 import '../../requests/domain/request.dart';
 import '../../requests/requests.dart';
+import '../../safety/data/safety_repository.dart';
 import '../../baker/presentation/baker_operations_page.dart';
 import '../../communication/presentation/messages_page.dart';
 import '../../billing/presentation/account_lifecycle_panel.dart';
@@ -174,6 +175,20 @@ class _LiveAccountState extends ConsumerState<LiveAccount> {
           FilledButton(
             onPressed: () => context.go('/live/baker/setup'),
             child: const Text('Open baker setup'),
+          ),
+        ],
+        const SizedBox(height: 16),
+        OutlinedButton(
+          onPressed: () =>
+              context.push('/live/${widget.profile.experience}/blocked'),
+          child: const Text('Blocked people'),
+        ),
+        if (ref.watch(isOperatorProvider).value ?? false) ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+            onPressed: () =>
+                context.push('/live/${widget.profile.experience}/reports'),
+            child: const Text('Reports (support)'),
           ),
         ],
         const SizedBox(height: 24),

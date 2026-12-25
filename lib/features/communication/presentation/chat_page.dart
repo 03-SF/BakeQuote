@@ -7,6 +7,8 @@ import '../../../core/dates.dart';
 import '../../../core/live_changes.dart';
 import '../../../core/media/image_validation.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../safety/data/safety_repository.dart';
+import '../../safety/presentation/report_dialog.dart';
 import '../application/live_updates.dart';
 import '../data/communication_repository.dart';
 import '../domain/communication.dart';
@@ -117,15 +119,14 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     if (photo.path != null) await (await repository).discardPhoto(photo.path!);
   }
 
-  Future<void> report() =>
-      run('Could not send the report.', (repository) async {
-        await repository.report(
-          widget.orderId,
-          'other',
-          'Reported from order conversation',
-        );
-        if (mounted) setState(() => notice = 'Report submitted.');
-      });
+  Future<void> report() async {
+    final sent = await showReportDialog(context, widget.orderId);
+    if (sent && mounted) {
+      setState(
+        () => notice = 'Report sent. You get a notification once we looked.',
+      );
+    }
+  }
 
   Future<void> block() async {
     final sure = await showDialog<bool>(
@@ -133,7 +134,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
       builder: (context) => AlertDialog(
         title: const Text('Block this person?'),
         content: const Text(
-          'Neither of you will be able to send messages. Your orders stay as they are.',
+          'You will not get messages or new requests from each other. Your current orders stay as they are. You can unblock them in Account.',
         ),
         actions: [
           TextButton(
@@ -150,7 +151,8 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     if (sure != true || !mounted) return;
     await run('Could not block this person.', (repository) async {
       await repository.block(widget.orderId);
-      ref.invalidate(conversationDetailsProvider(widget.orderId));
+      ref.invalidate(conversationDetailsProvider);
+      ref.invalidate(blockedPeopleProvider);
     });
   }
 
@@ -191,7 +193,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
             onSelected: (action) => action(),
             itemBuilder: (context) => [
               PopupMenuItem(value: report, child: const Text('Report')),
-              if (details?.canSend ?? false)
+              if (details?.blockedByMe == false)
                 PopupMenuItem(value: block, child: const Text('Block')),
             ],
           ),
@@ -249,7 +251,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
                     padding: const EdgeInsets.all(16),
                     child: Text(
                       details.blockedByMe
-                          ? 'You blocked this person. Nobody can send messages here.'
+                          ? 'You blocked this person. Nobody can send messages here. You can unblock them in Account.'
                           : 'This conversation is closed. You can still read it.',
                     ),
                   )

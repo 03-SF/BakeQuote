@@ -81,6 +81,8 @@ class SupabaseRequestRepository implements RequestRepository {
             'Draft, catalog or price changed. Reload the catalog and review the server estimate again.',
           '23514' =>
             'The date is unavailable or this request is already submitted. Check its saved status.',
+          'BQ001' =>
+            'Requests to this bakery are not possible. If you blocked it, unblock it in Account first.',
           '42501' =>
             'Access denied. Check your account and attachment ownership.',
           '22023' || '22007' || '22008' || '22P02' =>

@@ -1,5 +1,9 @@
 # Database and storage
 
+## Reviews and safety (migration 20261230000100)
+
+`operators`, `account_suspensions` and `operator_actions` are closed to the app. `list_reports`, `report_details` and `act_on_report` check the `operators` table themselves. A trigger on `order_requests` and `request_drafts` refuses new requests after a block or suspension (`BQ001`); a second open report gives `BQ002`. `bakery_reviews` and `public_business` leave out hidden reviews and suspended bakeries.
+
 ## Notifications and push (migration 20261229000100)
 
 A trigger on `order_events` and `request_events` writes one row in `notifications` for the other person, in the same transaction as the change. `mark_notifications_read` and `unread_counts` serve the app. `push_devices` and `push_outbox` are closed to the app: a phone registers through `register_push_device`, and only the server role may call `claim_push_batch` and `finish_push`. The sender is `supabase/functions/send-push`.

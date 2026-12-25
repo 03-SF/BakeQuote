@@ -6,6 +6,7 @@ import '../../auth/application/auth_controller.dart';
 import '../application/live_updates.dart';
 import '../application/push.dart';
 import '../data/communication_repository.dart';
+import '../domain/communication.dart';
 import 'messages_page.dart' show errorText;
 
 IconData _icon(String kind) => switch (kind) {
@@ -17,6 +18,9 @@ IconData _icon(String kind) => switch (kind) {
   'cancellation_rejected' ||
   'status_declined' ||
   'status_withdrawn' => Icons.event_busy_outlined,
+  'reviewed' => Icons.star_outline,
+  'report' || 'report_resolved' => Icons.flag_outlined,
+  'account' => Icons.info_outline,
   _ => Icons.cake_outlined,
 };
 
@@ -104,9 +108,14 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                                   ),
                                 ),
                                 subtitle: Text(momentLabel(row.createdAt)),
-                                onTap: () => context.push(
-                                  '/live/$role/requests/${row.orderId}',
-                                ),
+                                onTap: switch (row) {
+                                  OrderNotification(kind: 'report') =>
+                                    () => context.push('/live/$role/reports'),
+                                  OrderNotification(orderId: '') => null,
+                                  _ => () => context.push(
+                                    '/live/$role/requests/${row.orderId}',
+                                  ),
+                                },
                               ),
                             ),
                         if (index == cursors.length - 1 &&

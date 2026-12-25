@@ -14,6 +14,7 @@ import 'package:bakequote_mobile/features/orders/data/order_repository.dart';
 import 'package:bakequote_mobile/features/orders/domain/order_rules.dart';
 import 'package:bakequote_mobile/features/requests/data/request_repository.dart';
 import 'package:bakequote_mobile/features/requests/domain/request.dart';
+import 'package:bakequote_mobile/features/safety/data/safety_repository.dart';
 import 'package:bakequote_mobile/core/config/backend_config.dart';
 import 'package:bakequote_mobile/core/live_changes.dart';
 import 'package:bakequote_mobile/features/auth/application/auth_controller.dart';
@@ -301,6 +302,41 @@ void main() {
     expect((listed.totalPaisa, listed.receivedPaisa), (580000, 200000));
   });
 
+  test('blocked people, reviews and the support pages load', () async {
+    final customer = await signIn('customer'),
+        user = customer.auth.currentUser!;
+    final own = SafetyRepository(customer, user.id);
+    expect(await own.blocked(), isEmpty);
+    expect(await own.isOperator(), isFalse);
+    await expectLater(
+      own.reports(resolved: false),
+      throwsA(isA<SafetyFailure>()),
+    );
+    await CommunicationRepository(customer, user.id).block(accounts['chat']);
+    final blocked = (await own.blocked()).single;
+    expect(blocked.name, "Bilal's Bakery");
+    await own.unblock(blocked.id);
+    expect(await own.blocked(), isEmpty);
+    final review = await CommunicationRepository(
+      customer,
+      user.id,
+    ).reviewOf(accounts['order']);
+    expect((review!.rating, review.hidden), (5, false));
+
+    final operator = await signIn('operator');
+    final support = SafetyRepository(operator, operator.auth.currentUser!.id);
+    expect(await support.isOperator(), isTrue);
+    expect(
+      (await support.reports(resolved: false)).last.id,
+      accounts['report'],
+    );
+    final report = await support.details(accounts['report']);
+    expect(report.reporter, 'customer');
+    expect(report.baker.name, "Ayesha's Bakery");
+    expect(report.messages, isNotEmpty);
+    expect(report.review!.rating, 5);
+  });
+
   test('customer opens the bakery by code', () async {
     final client = await signIn('customer');
     final repo = SupabaseDiscoveryRepository(
@@ -309,6 +345,8 @@ void main() {
     );
     final bakery = await repo.find(accounts['baker']['code']);
     expect(bakery!.name, "Ayesha's Bakery");
+    expect((bakery.rating, bakery.reviewCount), (5, 1));
+    expect((await repo.reviews(bakery.code)).single.body, 'Lovely');
     expect(await repo.menu(accounts['baker']['code']), isNotEmpty);
   });
 }

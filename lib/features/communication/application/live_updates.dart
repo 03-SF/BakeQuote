@@ -171,3 +171,11 @@ final notificationsProvider = FutureProvider.autoDispose
         communicationRepositoryProvider.future,
       )).notifications(before: before);
     }, retry: (_, _) => null);
+
+final orderReviewProvider = FutureProvider.autoDispose
+    .family<OrderReview?, String>(
+      (ref, orderId) async => (await ref.watch(
+        communicationRepositoryProvider.future,
+      )).reviewOf(orderId),
+      retry: (_, _) => null,
+    );

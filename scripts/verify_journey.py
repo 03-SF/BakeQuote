@@ -150,14 +150,18 @@ def request_order(customer, baker, date, image=False, **changes):
     return oid
 
 
+def database(sql, expected):
+    """Do what only someone with direct access to the local database can do."""
+    done = subprocess.run(['docker', 'exec', DATABASE, 'psql', '-U', 'postgres', '-Atc', sql],
+                          capture_output=True, text=True, timeout=20)
+    if not done.stdout.startswith(expected):
+        raise AssertionError('The local database refused a test step: ' + done.stderr.strip())
+
+
 def expire_quotes(oid):
     """Time cannot pass inside a test, so move the end of this order's quotes to now in the local database."""
     uuid.UUID(oid)
-    done = subprocess.run(['docker', 'exec', DATABASE, 'psql', '-U', 'postgres', '-Atc',
-                           f"UPDATE public.request_quotes SET expires_at=now() WHERE order_id='{oid}' AND expires_at IS NOT NULL"],
-                          capture_output=True, text=True, timeout=20)
-    if not done.stdout.startswith('UPDATE'):
-        raise AssertionError('Could not expire a quote in the local database: ' + done.stderr.strip())
+    database(f"UPDATE public.request_quotes SET expires_at=now() WHERE order_id='{oid}' AND expires_at IS NOT NULL", 'UPDATE')
 
 
 def quote(baker, oid, total, **options):
@@ -243,7 +247,7 @@ def main_journey(sara, ayesha, bilal):
     for step in ('baking', 'ready', 'delivered'):
         check(move(ayesha, oid, step)[0] == 200, 'Baker moves the order to ' + step)
     check(sara.rpc('submit_order_review', order_id=oid, rating=5, body='Lovely')[0] == 200, 'Customer reviews the delivered order')
-    check(sara.rpc('submit_order_review', order_id=oid, rating=1, body='')[0] != 200, 'A second review is rejected')
+    check(sara.rpc('submit_order_review', order_id=oid, rating=5, body='Lovely')[0] == 200 and sara.rpc('submit_order_review', order_id=oid, rating=1, body='')[0] != 200, 'A repeated review is safe, a second one is rejected')
     return oid
 
 
@@ -484,7 +488,7 @@ def updates(actor, oid):
 
 def notifications(sara, ayesha, bilal, oid, by_hand):
     print('\n== Notifications')
-    check(updates(ayesha, oid) == ['requested', 'quote_agreed', 'quote_agreed'], 'The baker is told about the request and each agreement', updates(ayesha, oid))
+    check(updates(ayesha, oid) == ['requested', 'quote_agreed', 'quote_agreed', 'reviewed'], 'The baker is told once about the request, each agreement and the review', updates(ayesha, oid))
     check(updates(sara, oid) == ['quote_revised', 'confirmed', 'status_baking', 'status_ready', 'status_delivered'], 'The customer is told about the price and every step', updates(sara, oid))
     check(updates(bilal, oid) == [] and updates(ayesha, by_hand) == [], 'Other bakers hear nothing, and neither does an order the baker added')
     words = sara.rows('notifications', 'kind=eq.confirmed&order_id=eq.' + oid)[0]['body']
@@ -514,6 +518,60 @@ def notifications(sara, ayesha, bilal, oid, by_hand):
     check(sara.call('POST', '/rest/v1/notifications', {'recipient_id': bilal.uid, 'kind': 'x', 'body': 'Fake'})[0] in (401, 403), 'Nobody can send a made-up notification')
 
 
+def safety(sara, ayesha, bilal, omar, oid):
+    print('\n== Reviews and safety')
+    shop = sara.ok('public_business', code=ayesha.code)
+    shown = sara.ok('bakery_reviews', code=ayesha.code)
+    check((shop['review_count'], shop['rating']) == (1, 5) and [set(r) for r in shown] == [{'sequence', 'rating', 'body', 'product_name', 'created_at'}] and shown[0]['body'] == 'Lovely',
+          'The bakery page shows the review and the average, without the customer\'s name', shown)
+    check(sara.ok('public_business', code=bilal.code)['rating'] is None, 'A bakery without reviews has no rating')
+    # Sara blocked Ayesha at the end of the chat section.
+    refused = [sara.rpc('open_request_draft', business_id=ayesha.bid)[1]]
+    check(refused == [{'code': 'BQ001'}], 'After a block the customer cannot send that baker new requests', refused)
+    check([p['name'] for p in sara.ok('list_blocked_people')] == ["Ayesha's Bakery"] and ayesha.ok('list_blocked_people') == [], 'Only the person who blocked sees the block')
+    ayesha.ok('unblock_person', user_id=sara.uid)
+    check(len(sara.ok('list_blocked_people')) == 1, 'The blocked person cannot lift the block')
+    report = ayesha.ok('report_order', order_id=oid, category='harassment', body='Rude words')
+    check(report['status'] == 'open' and ayesha.rpc('report_order', order_id=oid, category='spam', body='Again')[1] == {'code': 'BQ002'}, 'Reporting works after a block, once at a time')
+    check(bilal.rpc('report_order', order_id=oid, category='spam', body='x')[1] == {'code': '42501'} and len(sara.rows('order_reports')) == 1, 'Others cannot report the order, and the reported person is not told')
+    sara.ok('unblock_person', user_id=ayesha.uid)
+    check(sara.ok('conversation_details', order_id=oid)['can_send'] and send(sara, oid, 'Sorry')[0] == 200, 'Unblocking lets both write again')
+
+    rid = report['id']
+    tries = [bilal.rpc('list_reports')[1], ayesha.rpc('report_details', report_id=rid)[1], sara.rpc('act_on_report', report_id=rid, action='resolve', note='x')[1],
+             ayesha.rpc('act_on_report', report_id=rid, action='suspend_customer', note='x')[1]]
+    check(tries == [{'code': '42501'}] * 4 and not omar.ok('is_operator'), 'Nobody can use the support tool without being an operator', tries)
+    check(omar.call('POST', '/rest/v1/operators', {'user_id': omar.uid})[0] in (401, 403, 404) and omar.call('GET', '/rest/v1/operators')[0] in (401, 403, 404), 'Nobody can make themselves an operator')
+    database(f"INSERT INTO public.operators(user_id) VALUES('{uuid.UUID(omar.uid)}')", 'INSERT')
+    check([(r['id'] == rid, r['reporter']) for r in omar.ok('list_reports')] == [(True, 'baker'), (False, 'customer')], 'An operator sees both waiting reports, newest first')
+    seen = omar.ok('report_details', report_id=rid)
+    text = json.dumps(seen)
+    check(seen['reporter'] == 'baker' and seen['messages'][-1] == dict(seen['messages'][-1], body='Sorry', **{'from': 'customer'}) and seen['review']['rating'] == 5, 'The report shows the messages and the review', seen)
+    check(not any(secret in text for secret in ('5 Main Road', '03007654321', sara.email, 'Private baker note', sara.uid)), 'The report leaves out addresses, phone numbers, emails and private notes')
+    check(omar.rows('order_messages') == [] and omar.rows('order_requests') == [], 'Being an operator opens nothing outside reports')
+    act = lambda action, note='Checked': omar.rpc('act_on_report', report_id=rid, action=action, note=note)
+    check(act('resolve', ' ')[1] == {'code': '22023'}, 'Every action needs a note')
+    act('hide_review')
+    hidden = sara.ok('public_business', code=ayesha.code)
+    act('show_review')
+    check((hidden['review_count'], hidden['rating']) == (0, None) and sara.ok('public_business', code=ayesha.code)['review_count'] == 1, 'A hidden review leaves the page and the average, and can come back')
+    act('suspend_baker')
+    check(sara.ok('public_business', code=ayesha.code) is None and sara.ok('bakery_reviews', code=ayesha.code) == [] and sara.rpc('open_request_draft', business_id=ayesha.bid)[1] == {'code': 'BQ001'}
+          and send(ayesha, oid, 'hi')[1] == {'code': '23514'} and ayesha.order(oid)['id'] == oid, 'A suspended bakery is not found and gets no requests, but keeps its orders')
+    act('unsuspend_baker')
+    act('suspend_customer')
+    check(sara.rpc('open_request_draft', business_id=bilal.bid)[1] == {'code': 'BQ001'}, 'A suspended customer cannot send requests to anyone')
+    act('unsuspend_customer')
+    request_order(sara, ayesha, day(ayesha, 17))
+    check(send(ayesha, oid, 'hi')[0] == 200, 'Ending a suspension restores everything')
+    act('resolve')
+    check(len(omar.ok('list_reports')) == 1 and len(omar.ok('list_reports', resolved=True)) == 1 and updates(ayesha, oid)[-1] == 'report_resolved', 'A closed report leaves the list and the reporter is told')
+    done = [a['action'] for a in omar.ok('report_details', report_id=rid)['actions']]
+    check(done == ['hide_review', 'show_review', 'suspend_baker', 'unsuspend_baker', 'suspend_customer', 'unsuspend_customer', 'resolve'], 'Everything done is written down', done)
+    check(ayesha.rpc('report_order', order_id=oid, category='spam', body='New')[0] == 200, 'After a report is closed the same person can report again')
+    return sara.rows('order_reports')[0]['id']
+
+
 def run(config, accounts_file):
     if urlsplit(config['SUPABASE_URL']).hostname not in ('127.0.0.1', 'localhost'):
         raise SetupError('This runner creates accounts and orders, so it only runs against a local stack.')
@@ -535,12 +593,13 @@ def run(config, accounts_file):
     find_orders(sara, ayesha, bilal)
     chat(sara, ayesha, bilal, oid)
     notifications(sara, ayesha, bilal, oid, kept)
-    # Sara has blocked Ayesha, so the app tests chat with Bilal.
+    omar = sign_up(public, 'customer', 'Omar', '', stamp)
+    report = safety(sara, ayesha, bilal, omar, oid)
     open_chat = request_order(sara, bilal, day(bilal, 16))
     if accounts_file:
         with open(accounts_file, 'w', encoding='utf-8') as out:
-            json.dump({'order': oid, 'chat': open_chat, 'manual': kept, **{n: {'email': a.email, 'password': a.password, 'id': a.uid, 'business': getattr(a, 'bid', None), 'code': getattr(a, 'code', None)}
-                       for n, a in (('customer', sara), ('baker', ayesha), ('other', bilal))}}, out)
+            json.dump({'order': oid, 'chat': open_chat, 'manual': kept, 'report': report, **{n: {'email': a.email, 'password': a.password, 'id': a.uid, 'business': getattr(a, 'bid', None), 'code': getattr(a, 'code', None)}
+                       for n, a in (('customer', sara), ('baker', ayesha), ('other', bilal), ('operator', omar))}}, out)
 
 
 def main():

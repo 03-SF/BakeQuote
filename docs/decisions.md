@@ -1,5 +1,14 @@
 # Decisions and open questions
 
+## Phase 6: reviews and safety (2026-12-26)
+
+73. Reviews on a bakery page show the stars, the words, the product and the date, never the customer's name. The customer is told this before writing. A review cannot be edited.
+74. A block, in either direction, now also stops new requests between the two people. Orders that already exist continue. Only the person who blocked can lift it, in Account.
+75. A report needs a reason and a description. A person can have one open report per order. It also works after a block. The reported person is not told.
+76. Reports are handled inside the app by operators. Only someone with direct database access can add an operator ([support-guide.md](support-guide.md)).
+77. An operator sees the messages of a reported order but no photos, addresses, phone numbers or private notes, and nothing of orders that were not reported. Each opening and action is recorded.
+78. An operator can hide a review and suspend an account. Suspending stops messages and new requests and hides the bakery, but never touches current orders or money. When to use it is the owner's policy, which is not written yet.
+
 ## Phase 5: notifications (2026-12-26)
 
 67. The other person is notified of: a request, a price, an agreement, a confirmation, each production step, a new date, declining, withdrawing, and asking for or answering a cancellation. Nobody is notified of their own action. Orders the baker added by hand notify nobody.

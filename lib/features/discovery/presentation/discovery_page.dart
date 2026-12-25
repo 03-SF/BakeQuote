@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/discovery_controller.dart';
 import '../domain/discovery.dart';
+import 'bakery_reviews.dart';
 import '../../availability/availability.dart';
 
 class DiscoveryPage extends ConsumerStatefulWidget {
@@ -103,6 +104,17 @@ class _DiscoveryPageState extends ConsumerState<DiscoveryPage> {
         if (bakery != null) ...[
           const SizedBox(height: 20),
           Text(bakery.name, style: Theme.of(context).textTheme.headlineMedium),
+          if (bakery.rating case final rating?)
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Stars(rating),
+                Text(
+                  '$rating · ${bakery.reviewCount} review${bakery.reviewCount == 1 ? '' : 's'}',
+                ),
+              ],
+            ),
           _image(bakery.coverUrl ?? bakery.imageUrl, '${bakery.name} image'),
           Text(bakery.description),
           const SizedBox(height: 8),
@@ -191,7 +203,8 @@ class _DiscoveryPageState extends ConsumerState<DiscoveryPage> {
               child: const Text('Load more products'),
             ),
           AvailabilityPanel(key: ValueKey(bakery.id), code: bakery.code),
-          const Text('Reviews are not available yet.'),
+          const SizedBox(height: 16),
+          BakeryReviews(key: ValueKey('reviews ${bakery.id}'), bakery: bakery),
         ],
         const SizedBox(height: 24),
         Text(

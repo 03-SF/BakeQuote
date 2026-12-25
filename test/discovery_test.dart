@@ -1,5 +1,7 @@
 import 'package:bakequote_mobile/features/discovery/domain/discovery.dart';
 import 'package:bakequote_mobile/features/discovery/application/discovery_controller.dart';
+import 'package:bakequote_mobile/features/discovery/data/discovery_repository.dart';
+import 'package:bakequote_mobile/features/discovery/presentation/bakery_reviews.dart';
 import 'package:bakequote_mobile/features/auth/application/auth_controller.dart';
 import 'package:bakequote_mobile/features/auth/domain/auth_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,6 +48,21 @@ class FakeDiscovery implements DiscoveryRepository {
 
   @override
   Future<List<MenuProduct>> menu(String code, {String? after}) async => [];
+  @override
+  Future<List<BakeryReview>> reviews(String code, {int? before}) async => [
+    for (
+      var n = (before ?? 13) - 1;
+      n > 0 && n >= (before ?? 13) - reviewPageSize;
+      n--
+    )
+      BakeryReview(
+        sequence: n,
+        rating: 4,
+        body: 'Review $n',
+        productName: 'Cake',
+        createdAt: '2026-12-01T10:00:00Z',
+      ),
+  ];
   @override
   Future<List<SavedBakery>> saved({String? after}) async =>
       savedState ? [const SavedBakery('a', bakery)] : [];
@@ -178,5 +195,52 @@ void main() {
       container.read(discoveryControllerProvider).message,
       contains('unavailable'),
     );
+  });
+
+  testWidgets('bakery reviews load page by page', (tester) async {
+    tester.view.physicalSize = const Size(320, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final semantics = tester.ensureSemantics();
+    Future<void> show(int count) => tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          discoveryRepositoryProvider.overrideWithValue(FakeDiscovery()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: ListView(
+              children: [
+                BakeryReviews(
+                  bakery: Bakery(
+                    id: 'a',
+                    code: 'code',
+                    name: 'Bakery',
+                    description: '',
+                    location: '',
+                    minimum: 0,
+                    pickup: true,
+                    delivery: false,
+                    reviewCount: count,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await show(12);
+    await tester.pumpAndSettle();
+    expect(find.byType(Stars), findsNWidgets(10));
+    expect(find.bySemanticsLabel(RegExp('4 out of 5')), findsWidgets);
+    await tester.tap(find.text('Show more reviews'));
+    await tester.pumpAndSettle();
+    expect(find.text('Review 1'), findsOneWidget);
+    expect(find.text('Show more reviews'), findsNothing);
+    await show(0);
+    await tester.pumpAndSettle();
+    expect(find.text('No reviews yet.'), findsOneWidget);
+    semantics.dispose();
   });
 }

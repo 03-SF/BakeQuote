@@ -1,6 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../domain/discovery.dart';
 
+const reviewPageSize = 10;
+
 class SupabaseDiscoveryRepository implements DiscoveryRepository {
   SupabaseDiscoveryRepository(this.client, this.userId);
   final SupabaseClient client;
@@ -29,6 +31,8 @@ class SupabaseDiscoveryRepository implements DiscoveryRepository {
       for (final z in p['delivery_zones'] ?? [])
         MenuChoice(z['name'], z['fee_paisa'], 'Delivery'),
     ],
+    reviewCount: p['review_count'],
+    rating: p['rating'],
   );
 
   @override
@@ -72,6 +76,26 @@ class SupabaseDiscoveryRepository implements DiscoveryRepository {
           ),
         )
         .toList(growable: false);
+  }
+
+  @override
+  Future<List<BakeryReview>> reviews(String code, {int? before}) async {
+    _session();
+    final result = await client.rpc(
+      'bakery_reviews',
+      params: {'p_code': code, 'p_before': before, 'p_limit': reviewPageSize},
+    );
+    _session();
+    return [
+      for (final r in result)
+        BakeryReview(
+          sequence: r['sequence'],
+          rating: r['rating'],
+          body: r['body'],
+          productName: r['product_name'] ?? '',
+          createdAt: r['created_at'],
+        ),
+    ];
   }
 
   @override

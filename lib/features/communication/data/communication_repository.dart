@@ -178,14 +178,6 @@ class CommunicationRepository {
     });
   }
 
-  Future<void> report(String orderId, String category, String body) async {
-    await _rpc('report_order', {
-      'p_order_id': orderId,
-      'p_category': category,
-      'p_body': body,
-    });
-  }
-
   Future<void> block(String orderId) async {
     await _rpc('block_order_participant', {'p_order_id': orderId});
   }
@@ -196,6 +188,24 @@ class CommunicationRepository {
       'p_rating': rating,
       'p_body': body.trim(),
     });
+  }
+
+  /// The review of this order, or null.
+  Future<OrderReview?> reviewOf(String orderId) async {
+    _session();
+    final row = await client
+        .from('order_reviews')
+        .select('rating,body,hidden_at')
+        .eq('order_id', orderId)
+        .maybeSingle();
+    _session();
+    return row == null
+        ? null
+        : (
+            rating: row['rating'] as int,
+            body: row['body'] as String,
+            hidden: row['hidden_at'] != null,
+          );
   }
 
   /// Order updates, newest first. Chat messages are in [conversations].

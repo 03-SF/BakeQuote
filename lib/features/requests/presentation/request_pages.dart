@@ -564,10 +564,13 @@ class RequestDetailsPage extends ConsumerWidget {
                 OrderActionPanel(orderId: id, record: r),
                 OrderSynchronizationPanel(orderId: id),
                 if (!r.manual) OrderChatButton(orderId: id),
-                if (r.status == 'delivered' &&
-                    ref.read(authControllerProvider).profile?.experience !=
-                        'baker')
-                  OrderReviewPanel(orderId: id),
+                if (r.status == 'delivered' && !r.manual)
+                  OrderReviewPanel(
+                    orderId: id,
+                    canWrite:
+                        ref.read(authControllerProvider).profile?.experience !=
+                        'baker',
+                  ),
                 if (ref.read(authControllerProvider).profile?.experience ==
                     'baker')
                   BakerPrivateOperationsPanel(orderId: id, record: r)
@@ -603,6 +606,7 @@ void reloadOrder(WidgetRef ref, String orderId) {
   ref.invalidate(orderScheduleProvider(orderId));
   ref.invalidate(orderCancellationProvider(orderId));
   ref.invalidate(orderReceivedProvider(orderId));
+  ref.invalidate(orderReviewProvider(orderId));
 }
 
 /// While an order is open, shows changes the other person makes and marks the

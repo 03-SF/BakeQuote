@@ -17,6 +17,8 @@ import '../features/communication/presentation/notifications_page.dart';
 import '../features/communication/presentation/chat_page.dart';
 import '../features/discovery/domain/discovery.dart';
 import '../features/requests/requests.dart';
+import '../features/safety/presentation/blocked_page.dart';
+import '../features/safety/presentation/reports_page.dart';
 import '../features/availability/application/availability_controller.dart';
 
 class AuthRouterRefresh extends ChangeNotifier {
@@ -78,6 +80,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/live/$role/notifications',
             builder: (context, state) => const NotificationsPage(),
+          ),
+          GoRoute(
+            path: '/live/$role/blocked',
+            builder: (context, state) => const BlockedPage(),
+          ),
+          GoRoute(
+            path: '/live/$role/reports',
+            builder: (context, state) => const ReportsPage(),
+          ),
+          GoRoute(
+            path: '/live/$role/reports/:id',
+            builder: (context, state) =>
+                ReportPage(state.pathParameters['id']!),
           ),
           GoRoute(
             path: '/live/$role/messages/:id',

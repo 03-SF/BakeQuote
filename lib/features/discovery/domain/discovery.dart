@@ -39,12 +39,18 @@ class Bakery {
     this.imageUrl,
     this.coverUrl,
     this.deliveryZones = const [],
+    this.reviewCount = 0,
+    this.rating,
   });
   final String id, code, name, description, location;
   final int minimum;
   final bool pickup, delivery;
   final String? imageUrl, coverUrl;
   final List<MenuChoice> deliveryZones;
+  final int reviewCount;
+
+  /// The average with one decimal, or null without reviews.
+  final num? rating;
   String get sharedLink => 'dev.bakequote.mobile://bakery/$code';
 }
 
@@ -76,6 +82,18 @@ class MenuProduct {
   }
 }
 
+class BakeryReview {
+  const BakeryReview({
+    required this.sequence,
+    required this.rating,
+    required this.body,
+    required this.productName,
+    required this.createdAt,
+  });
+  final int sequence, rating;
+  final String body, productName, createdAt;
+}
+
 class SavedBakery {
   const SavedBakery(this.id, this.profile);
   final String id;
@@ -85,6 +103,7 @@ class SavedBakery {
 abstract interface class DiscoveryRepository {
   Future<Bakery?> find(String code);
   Future<List<MenuProduct>> menu(String code, {String? after});
+  Future<List<BakeryReview>> reviews(String code, {int? before});
   Future<List<SavedBakery>> saved({String? after});
   Future<bool> isSaved(String id);
   Future<void> save(String id, bool saved);

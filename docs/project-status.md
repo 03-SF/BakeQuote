@@ -2,6 +2,26 @@
 
 Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 
+## Phase 6: Reviews and safety
+
+Finished on the **local test backend**.
+
+- Bakery pages show the average and the reviews. The baker sees the review on the order and gets a notification.
+- Reporting asks for a reason and details. Blocked people are listed in Account and can be unblocked.
+- Support operators read and act on reports inside the app: [support-guide.md](support-guide.md).
+- Faults fixed: a blocked customer could still send that baker new requests; nobody could report after a block or block in a closed order; the review form stayed after a review was sent.
+
+| Check (2026-12-26, Linux) | Result |
+|---|---|
+| `flutter test` (simulated data) | 112 passed |
+| Modeled SQL | 167 passed |
+| Database permissions (pgTAP) | 83 passed |
+| Full journey over the real API | 178 passed |
+| App data layer | 8 passed |
+| Reviews, block, report and support pages in two browsers | Passed |
+
+No operator exists yet on the online project.
+
 ## Phase 5: Notifications
 
 Finished on the **local test backend**, except delivery to real phones.
@@ -152,4 +172,4 @@ One test product was corrected directly in the test database after the browser a
 
 ### Before using the hosted project
 
-Migrations `20261225000100`, `20261226000100`, `20261227000100`, `20261228000100` and `20261229000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.
+Migrations `20261225000100`, `20261226000100`, `20261227000100`, `20261228000100`, `20261229000100` and `20261230000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.
