@@ -16,6 +16,7 @@ The order journey works between three accounts (one customer, two bakers) on a *
 | Day view showed the first estimate | The baker saw the wrong price for a quoted order |
 | Day view listed declined and withdrawn requests | They looked like work to do |
 | Bakery setup opened only from the Messages tab | A new baker had no visible way to start |
+| Chat offered "Attach image", which the server always refuses | The button could only fail. It is hidden until Phase 4 |
 | Screens mentioned old internal phases | Text such as "arrive in later phases" was shown to users |
 
 The first five are fixed partly or wholly in migration `20261225000100_manual_orders_and_agreed_totals.sql`.
@@ -40,13 +41,15 @@ The journey covers sign-up with email verification, request to Delivered, withdr
 - Setting up and activating a bakery, and setting availability.
 - Requesting a cake with a photo, quoting PKR 5,800, agreeing, confirming, and moving it to Delivered.
 - Adding, opening and cancelling a manual order.
+- Withdrawing, declining and rescheduling an order, and requesting and approving a cancellation.
+- Sending chat messages both ways, reporting an order, and reviewing a delivered one.
 
 One test product was corrected directly in the test database after the browser automation typed into the wrong fields.
 
 ### Not checked
 
 - The app on a real Android or iOS phone, including opening email links there. iOS has not been built.
-- Withdraw, decline, reschedule and chat through the screens. They are covered only through the API.
+- Blocking a person through the screens. It is covered only through the API.
 - The hosted Supabase project, and real email delivery.
 - Whether the owner's computer has newer work than commit `a6fdd79`, which this repository was imported from.
 

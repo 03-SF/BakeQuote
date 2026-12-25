@@ -4,6 +4,9 @@ import 'package:image_picker/image_picker.dart';
 import '../data/communication_repository.dart';
 import '../domain/communication.dart';
 
+/// The server refuses chat images until Phase 4 (MSG-4) adds their access rules.
+const conversationImagesEnabled = false;
+
 class OrderCommunicationPanel extends ConsumerStatefulWidget {
   const OrderCommunicationPanel({required this.orderId, super.key});
   final String orderId;
@@ -247,17 +250,18 @@ class _OrderCommunicationPanelState
           maxLines: 3,
           decoration: const InputDecoration(labelText: 'Message'),
         ),
-        Row(
-          children: [
-            OutlinedButton.icon(
-              onPressed: busy || attachmentPaths.length >= 3
-                  ? null
-                  : pickAttachment,
-              icon: const Icon(Icons.attach_file),
-              label: Text('Attach image (${attachmentPaths.length}/3)'),
-            ),
-          ],
-        ),
+        if (conversationImagesEnabled)
+          Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: busy || attachmentPaths.length >= 3
+                    ? null
+                    : pickAttachment,
+                icon: const Icon(Icons.attach_file),
+                label: Text('Attach image (${attachmentPaths.length}/3)'),
+              ),
+            ],
+          ),
         FilledButton(
           onPressed: busy ? null : send,
           child: const Text('Send message'),
