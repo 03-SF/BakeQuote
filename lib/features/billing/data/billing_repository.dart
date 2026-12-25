@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/config/backend_config.dart';
@@ -41,19 +40,6 @@ class BillingRepository {
       state: EntitlementState.values.byName(data['state']),
       expiresAt: data['expires_at'],
     );
-  }
-
-  Future<String> exportSnapshot() async {
-    final data = await _rpc('account_export_snapshot', {});
-    return const JsonEncoder.withIndent('  ').convert(data);
-  }
-
-  Future<DeletionRequest> requestDeletion() async {
-    final row = await _rpc('request_account_deletion', {
-      'p_confirmation': 'DELETE',
-    });
-    final data = Map<String, dynamic>.from(row as Map);
-    return DeletionRequest(data['status'], data['requested_at']);
   }
 }
 

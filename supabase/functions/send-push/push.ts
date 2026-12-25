@@ -1,6 +1,8 @@
 // Delivers waiting notifications through Firebase Cloud Messaging.
 // Plain web APIs only, so the same file runs in Deno and in the Node tests.
 
+import { rpc, type Server } from "../_shared/server.ts";
+
 type Json = Record<string, unknown>;
 type Waiting = {
   notification_id: string;
@@ -10,9 +12,7 @@ type Waiting = {
   order_id: string | null;
   tokens: string[];
 };
-export type Settings = {
-  supabaseUrl: string;
-  serviceKey: string;
+export type Settings = Server & {
   account: { project_id: string; client_email: string; private_key: string; token_uri: string };
   fcmUrl?: string;
 };
@@ -81,29 +81,16 @@ async function deliver(settings: Settings, bearer: string, row: Waiting, fid: st
 }
 
 export async function sendWaiting(settings: Settings) {
-  const rpc = async (name: string, body: Json) => {
-    const response = await fetch(`${settings.supabaseUrl}/rest/v1/rpc/${name}`, {
-      method: "POST",
-      headers: {
-        apikey: settings.serviceKey,
-        Authorization: `Bearer ${settings.serviceKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
-    if (!response.ok) throw new Error(`${name} failed: ${response.status}`);
-    return response.status === 204 ? null : await response.json();
-  };
   const counts = { sent: 0, gone: 0, retry: 0, refused: 0 };
   let bearer: string | undefined;
   for (let round = 0; round < 10; round++) {
-    const rows: Waiting[] = await rpc("claim_push_batch", { p_limit: 50 });
+    const rows: Waiting[] = await rpc(settings, "claim_push_batch", { p_limit: 50 });
     if (rows.length === 0) break;
     bearer ??= await accessToken(settings.account);
     await Promise.all(rows.map(async (row) => {
       const results = await Promise.all(row.tokens.map((fid) => deliver(settings, bearer!, row, fid)));
       for (const result of results) counts[result]++;
-      await rpc("finish_push", {
+      await rpc(settings, "finish_push", {
         p_notification_id: row.notification_id,
         // Do not repeat it on one phone because another could not be reached.
         p_done: results.includes("sent") || !results.includes("retry"),

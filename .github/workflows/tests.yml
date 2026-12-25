@@ -61,12 +61,15 @@ jobs:
         run: |
           npm ci --prefix scripts/sql-test
           node scripts/sql-test/verify.mjs
-      - name: Push sender checks
-        run: node --test scripts/send_push.test.mjs
+      - name: Server function checks
+        run: node --test scripts/server_functions.test.mjs
       - name: Backend configuration checks
         run: python3 -m unittest discover -s scripts -p test_backend_setup.py
       - name: Start a throwaway local Supabase
-        run: $SUPABASE start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
+        # Outgoing connections may otherwise be using one of its ports.
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          $SUPABASE start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
       - name: Database permission tests
         run: $SUPABASE test db
       - name: Point the app at the local Supabase

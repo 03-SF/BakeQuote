@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/dates.dart';
 import '../../../core/media/image_validation.dart';
 import '../domain/request.dart';
 
@@ -346,10 +347,7 @@ class SupabaseRequestRepository implements RequestRepository {
     ]..sort((a, b) => a.$2.toString().compareTo(b.$2.toString()));
     return [
       for (final e in rows)
-        if (e.$1 == 'rescheduled' && e.$3 is Map)
-          'Rescheduled: ${(e.$3 as Map)['old_date']} ${(e.$3 as Map)['old_due_at']} → ${(e.$3 as Map)['new_date']} ${(e.$3 as Map)['new_due_at']} (${(e.$3 as Map)['timezone']}) · ${e.$2}'
-        else
-          '${e.$1} · ${e.$2}',
+        '${momentLabel(e.$2)}: ${orderEventLabel(e.$1, e.$3 is Map ? e.$3 : const {})}',
     ];
   });
 }

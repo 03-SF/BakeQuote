@@ -15,7 +15,7 @@ import '../../requests/requests.dart';
 import '../../safety/data/safety_repository.dart';
 import '../../baker/presentation/baker_operations_page.dart';
 import '../../communication/presentation/messages_page.dart';
-import '../../billing/presentation/account_lifecycle_panel.dart';
+import '../../account/presentation/export_button.dart';
 
 final accountImageProvider = FutureProvider.autoDispose.family<String, bool>((
   ref,
@@ -192,8 +192,6 @@ class _LiveAccountState extends ConsumerState<LiveAccount> {
           ),
         ],
         const SizedBox(height: 24),
-        const AccountLifecyclePanel(),
-        const SizedBox(height: 24),
         Form(
           key: _form,
           child: Column(
@@ -279,6 +277,19 @@ class _LiveAccountState extends ConsumerState<LiveAccount> {
               ? null
               : ref.read(authControllerProvider.notifier).logout,
           child: Text(s.t('Log out')),
+        ),
+        const SizedBox(height: 32),
+        Text('Your data', style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 12),
+        const ExportButton(),
+        const SizedBox(height: 16),
+        OutlinedButton(
+          onPressed: busy
+              ? null
+              : () => context.push(
+                  '/live/${widget.profile.experience}/delete-account',
+                ),
+          child: const Text('Delete account'),
         ),
       ],
     );

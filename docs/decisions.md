@@ -1,5 +1,19 @@
 # Decisions and open questions
 
+## Phase 7: account deletion and data export (2026-12-26)
+
+79. Deleting asks for the password again, in the app and on the server (at most five minutes old). It happens at once and cannot be undone; there is no waiting period.
+80. An agreed order whose date has not passed must be finished or cancelled first. Open requests are closed and the other person is told. Orders a baker added by hand do not count and are deleted.
+81. The other person keeps the order with the cake, options, date, price and money received. Name, phone, address, cake message, instructions, photos and the deleted person's messages are removed. When both people have left, the order is deleted too.
+82. Stars stay and count in the average; the words of the review are removed.
+83. Contacts and private notes a baker typed are the baker's own records and stay. The deletion page says so and tells the customer to ask the bakery.
+84. Reports stay for support without the reporter's name. A deleted person's messages are gone, so support can no longer read them.
+85. Deletion is refused while the server function that removes photo files has not run for a day, so no account is half deleted.
+86. The data file is JSON, readable as text, without photos. It is not encrypted, and the app says that anyone can read it.
+87. The "Billing and data" text about Pro was removed from Account, because there is no billing at launch (D4).
+
+**Still open:** the owner must confirm the legal position, above all whether bakeries have to keep customer details on orders for tax, and how long backups may still hold deleted data.
+
 ## Phase 6: reviews and safety (2026-12-26)
 
 73. Reviews on a bakery page show the stars, the words, the product and the date, never the customer's name. The customer is told this before writing. A review cannot be edited.

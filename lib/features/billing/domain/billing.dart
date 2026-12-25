@@ -13,11 +13,6 @@ class Entitlement {
       state == EntitlementState.active || state == EntitlementState.grace;
 }
 
-class DeletionRequest {
-  const DeletionRequest(this.status, this.requestedAt);
-  final String status, requestedAt;
-}
-
 class BillingFailure implements Exception {
   const BillingFailure(this.message);
   final String message;

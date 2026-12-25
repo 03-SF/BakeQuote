@@ -6,6 +6,8 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'package:bakequote_mobile/features/account/data/account_repository.dart';
+import 'package:bakequote_mobile/features/auth/data/supabase_auth_repository.dart';
 import 'package:bakequote_mobile/features/baker/data/baker_operations_repository.dart';
 import 'package:bakequote_mobile/features/communication/application/live_updates.dart';
 import 'package:bakequote_mobile/features/communication/data/communication_repository.dart';
@@ -337,6 +339,56 @@ void main() {
     expect(report.review!.rating, 5);
   });
 
+  test('an account is exported and deleted with its password', () async {
+    final client = await signIn('leaving');
+    final user = client.auth.currentUser!;
+    final account = AccountRepository(client, user.id);
+    final file = jsonDecode(utf8.decode(await account.export()));
+    expect(file['email'], accounts['leaving']['email']);
+    final overview = await account.deletionOverview();
+    expect((overview.available, overview.pending), (true, 0));
+    expect(overview.blocking, isEmpty);
+
+    // ignore: invalid_use_of_visible_for_testing_member
+    SharedPreferences.setMockInitialValues({
+      'requests:local:${user.id}:bakery': 'draft',
+      'requests:local:someone-else:bakery': 'draft',
+    });
+    final preferences = await SharedPreferences.getInstance();
+    SupabaseAuthRepository auth(SupabaseClient client) =>
+        SupabaseAuthRepository(
+          client,
+          BackendConfig(
+            mode: 'live',
+            url: config['SUPABASE_URL'],
+            publishableKey: config['SUPABASE_PUBLISHABLE_KEY'],
+          ),
+          preferences,
+        );
+    final identity = Identity(user.id, user.email!, verified: true);
+    final otherPhone = await signIn('leaving');
+    await expectLater(
+      auth(client).deleteAccount(identity, 'wrong'),
+      throwsA(
+        isA<UserFacingFailure>().having(
+          (e) => e.key,
+          'words',
+          'The password is not right.',
+        ),
+      ),
+    );
+    expect(client.auth.currentUser!.id, user.id);
+    await auth(client).deleteAccount(identity, accounts['leaving']['password']);
+    expect(client.auth.currentSession, isNull);
+    expect(preferences.getKeys(), {'requests:local:someone-else:bakery'});
+    // Trying again after a lost answer, or on another phone, ends the same way.
+    await auth(
+      otherPhone,
+    ).deleteAccount(identity, accounts['leaving']['password']);
+    expect(otherPhone.auth.currentSession, isNull);
+    await expectLater(signIn('leaving'), throwsA(isA<AuthException>()));
+  });
+
   test('customer opens the bakery by code', () async {
     final client = await signIn('customer');
     final repo = SupabaseDiscoveryRepository(
@@ -345,8 +397,13 @@ void main() {
     );
     final bakery = await repo.find(accounts['baker']['code']);
     expect(bakery!.name, "Ayesha's Bakery");
-    expect((bakery.rating, bakery.reviewCount), (5, 1));
-    expect((await repo.reviews(bakery.code)).single.body, 'Lovely');
+    // The second review is from a deleted account: its stars stay.
+    expect((bakery.rating, bakery.reviewCount), (4.5, 2));
+    final reviews = await repo.reviews(bakery.code);
+    expect(
+      [for (final r in reviews) (r.rating, r.body)],
+      [(4, ''), (5, 'Lovely')],
+    );
     expect(await repo.menu(accounts['baker']['code']), isNotEmpty);
   });
 }

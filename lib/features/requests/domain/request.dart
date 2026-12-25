@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../../../core/dates.dart';
 
 class RequestInput {
   const RequestInput({
@@ -276,3 +277,29 @@ abstract interface class RequestRepository {
   Future<RequestRecord> order(String id);
   Future<List<String>> events(String id);
 }
+
+/// One line of an order's history.
+String orderEventLabel(
+  String kind,
+  Map<dynamic, dynamic> details,
+) => switch (kind) {
+  'requested' => 'Requested',
+  'manual_created' => 'Added by the bakery',
+  'quote_revised' => 'New price sent',
+  'quote_agreed' => 'Price agreed',
+  'confirmed' => 'Confirmed',
+  'status_baking' => 'Baking started',
+  'status_decorating' => 'Decorating started',
+  'status_ready' => 'Ready',
+  'status_delivered' => 'Delivered',
+  'status_declined' => 'Declined by the bakery',
+  'status_withdrawn' => 'Withdrawn by the customer',
+  'rescheduled' when details['new_date'] != null =>
+    'Moved from ${longDate(details['old_date'])} to ${longDate(details['new_date'])}',
+  'rescheduled' => 'Moved to another date',
+  'cancellation_requested' => 'Cancellation asked for',
+  'cancellation_rejected' => 'Cancellation not accepted',
+  'cancelled' => 'Cancelled',
+  'account_deleted' => 'An account was deleted',
+  _ => 'Updated',
+};

@@ -155,6 +155,8 @@ class AuthController extends Notifier<AuthViewState> {
               !_handlingLink &&
               !_disposed &&
               event.identity == null) {
+            // Already signed out here: keep the message about it.
+            if (state.phase == AuthPhase.signedOut) return;
             _epoch++;
             _recoveryUserId = null;
             state = const AuthViewState(phase: AuthPhase.signedOut);
@@ -429,6 +431,28 @@ class AuthController extends Notifier<AuthViewState> {
       if (!_disposed) state = const AuthViewState(phase: AuthPhase.signedOut);
     }
   });
+
+  /// Returns why the account was not deleted, or null once it is gone.
+  Future<String?> deleteAccount(String password) async {
+    String? problem;
+    await _run((repo) async {
+      try {
+        await repo.deleteAccount(state.identity!, password);
+      } catch (error) {
+        problem = authErrorKey(error);
+        return;
+      }
+      _epoch++;
+      _recoveryUserId = null;
+      if (_disposed) return;
+      state = const AuthViewState(
+        phase: AuthPhase.signedOut,
+        message: 'Your account was deleted.',
+      );
+    });
+    return problem;
+  }
+
   Future<void> completeIdentity(
     String experience,
     String name,

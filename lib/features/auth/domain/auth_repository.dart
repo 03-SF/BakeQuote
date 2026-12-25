@@ -13,6 +13,9 @@ abstract interface class AuthRepository {
   Future<bool> isRecovering(String userId);
   Future<void> updatePassword(String password);
   Future<void> logout();
+
+  /// Checks [password], deletes the account and clears it from this device.
+  Future<void> deleteAccount(Identity identity, String password);
   Future<AccountProfile> profile(String userId);
   Future<void> completeIdentity(
     String experience,

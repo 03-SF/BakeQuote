@@ -1,5 +1,13 @@
 # Database and storage
 
+## Account deletion and export (migration 20261231000100)
+
+`delete_account` does all database work in one transaction: it checks the password time in the caller's token (`BQ003`), that `remove-files` ran within a day (`BQ004`) and that no agreed order is left (`BQ005`), then removes personal details and deletes the `auth.users` row, which ends every session. `businesses.owner_id` and `order_requests.customer_id` are empty for deleted accounts; an empty business row stays only while a customer's order needs it.
+
+SQL cannot delete stored files, so their names go to `file_removals`, and `supabase/functions/remove-files` deletes them through the Storage API. A failed file is tried again later and never dropped. `deletion_overview` tells the app what is in the way. `account_export_snapshot` returns the caller's own data.
+
+**A new table or bucket that holds personal data must be added to `delete_account`.** The order journey searches a dump of the whole database for the deleted person's details and fails if it finds any.
+
 ## Reviews and safety (migration 20261230000100)
 
 `operators`, `account_suspensions` and `operator_actions` are closed to the app. `list_reports`, `report_details` and `act_on_report` check the `operators` table themselves. A trigger on `order_requests` and `request_drafts` refuses new requests after a block or suspension (`BQ001`); a second open report gives `BQ002`. `bakery_reviews` and `public_business` leave out hidden reviews and suspended bakeries.
@@ -86,19 +94,8 @@ expiry are persisted, with a unique provider transaction key for duplicate
 callback reconciliation. The client can read only its own current entitlement,
 and usage data is never reset by reinstall, restore, downgrade or cancellation.
 
-`account_export_snapshot()` returns a bounded identity-scoped JSON snapshot
-for the account export foundation. It intentionally does not claim to be an
-encrypted archive or include arbitrary storage bytes. Encrypted maintained
-library backup/restore requires a release-approved cryptography adapter and
-key/passphrase handling; plaintext import is not implemented.
-
-`request_account_deletion('DELETE')` requires a recent authenticated session,
-blocks pending and active production orders, creates idempotent media/account
-cleanup jobs, and records status for support visibility. The migration does
-not pretend that a client can delete `auth.users`: a trusted cleanup worker
-must process jobs, remove private media and shared-history references under
-the approved retention policy, then complete Auth deletion. Subscription
-cancellation remains separate from account deletion.
+`request_account_deletion`, `deletion_requests` and `deletion_jobs` are the first,
+unfinished attempt at deletion. They stay closed and unused.
 
 ## Phase 5 requests: 20261029000100_customer_requests.sql
 

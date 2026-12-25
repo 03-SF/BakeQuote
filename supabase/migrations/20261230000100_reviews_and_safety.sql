@@ -32,6 +32,11 @@ ALTER TABLE public.order_reviews ADD COLUMN hidden_at timestamptz,
 CREATE UNIQUE INDEX order_reviews_page ON public.order_reviews(sequence);
 ALTER TABLE public.order_reports ADD COLUMN sequence bigint GENERATED ALWAYS AS IDENTITY;
 CREATE UNIQUE INDEX order_reports_page ON public.order_reports(sequence);
+-- Kept apart from the reporter, whose account may later be deleted.
+ALTER TABLE public.order_reports ADD COLUMN reporter_side text CHECK(reporter_side IN ('customer','baker'));
+UPDATE public.order_reports v SET reporter_side=CASE WHEN v.reporter_id=r.customer_id THEN 'customer' ELSE 'baker' END
+ FROM public.order_requests r WHERE r.id=v.order_id;
+ALTER TABLE public.order_reports ALTER COLUMN reporter_side SET NOT NULL;
 
 CREATE FUNCTION public.is_operator() RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
@@ -64,7 +69,8 @@ CREATE TRIGGER refuse_unwanted_draft BEFORE INSERT ON public.request_drafts
 CREATE OR REPLACE FUNCTION public.conversation_open(p_order_id uuid) RETURNS boolean
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
  SELECT public.communication_participant(p_order_id) AND NOT public.account_suspended(auth.uid()) AND EXISTS(
-  SELECT 1 FROM public.order_requests WHERE id=p_order_id AND status NOT IN ('declined','withdrawn','cancelled'))
+  SELECT 1 FROM public.order_requests r JOIN public.businesses b ON b.id=r.business_id
+  WHERE r.id=p_order_id AND r.status NOT IN ('declined','withdrawn','cancelled') AND r.customer_id IS NOT NULL AND b.owner_id IS NOT NULL)
 $$;
 
 -- Blocking also works in a closed order, or after the other person blocked first.
@@ -131,21 +137,21 @@ BEGIN
  END IF;
  INSERT INTO public.notifications(recipient_id,order_id,kind,body)
   SELECT b.owner_id,r.id,'reviewed',left(coalesce(r.snapshot->>'contact_name','A customer'),100)||' gave '||p_rating||' out of 5 for '||left(coalesce(r.snapshot->>'product_name','an order'),100)||'.'
-  FROM public.businesses b WHERE b.id=r.business_id;
+  FROM public.businesses b WHERE b.id=r.business_id AND b.owner_id IS NOT NULL;
  RETURN v;
 END $$;
 
 -- Reporting also works after a block. One open report per person and order.
 CREATE OR REPLACE FUNCTION public.report_order(p_order_id uuid,p_category text,p_body text)
 RETURNS public.order_reports LANGUAGE plpgsql SECURITY DEFINER SET search_path='' AS $$
-DECLARE v public.order_reports;
+DECLARE v public.order_reports; r public.order_requests;
 BEGIN
- PERFORM 1 FROM public.order_requests WHERE id=p_order_id AND source='app' AND public.request_participant(id) FOR UPDATE;
- IF NOT FOUND THEN RAISE EXCEPTION 'Access denied' USING ERRCODE='42501'; END IF;
+ SELECT * INTO r FROM public.order_requests WHERE id=p_order_id AND source='app' AND public.request_participant(id) FOR UPDATE;
+ IF r.id IS NULL THEN RAISE EXCEPTION 'Access denied' USING ERRCODE='42501'; END IF;
  IF EXISTS(SELECT 1 FROM public.order_reports WHERE order_id=p_order_id AND reporter_id=auth.uid() AND status<>'resolved')
   THEN RAISE EXCEPTION 'Already reported' USING ERRCODE='BQ002'; END IF;
- INSERT INTO public.order_reports(order_id,reporter_id,category,body)
-  VALUES(p_order_id,auth.uid(),p_category,btrim(p_body)) RETURNING * INTO v;
+ INSERT INTO public.order_reports(order_id,reporter_id,reporter_side,category,body)
+  VALUES(p_order_id,auth.uid(),CASE WHEN r.customer_id=auth.uid() THEN 'customer' ELSE 'baker' END,p_category,btrim(p_body)) RETURNING * INTO v;
  INSERT INTO public.notifications(recipient_id,kind,body) SELECT user_id,'report','A new report is waiting.' FROM public.operators;
  RETURN v;
 END $$;
@@ -157,8 +163,7 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path='' AS $$
 BEGIN
  IF NOT public.is_operator() THEN RAISE EXCEPTION 'Access denied' USING ERRCODE='42501'; END IF;
  IF p_limit IS NULL OR p_limit NOT BETWEEN 1 AND 100 THEN RAISE EXCEPTION 'Invalid page size' USING ERRCODE='22023'; END IF;
- RETURN QUERY SELECT v.id,v.sequence,v.category,v.body,v.created_at,r.reference,
-   CASE WHEN v.reporter_id=r.customer_id THEN 'customer' ELSE 'baker' END
+ RETURN QUERY SELECT v.id,v.sequence,v.category,v.body,v.created_at,r.reference,v.reporter_side
   FROM public.order_reports v JOIN public.order_requests r ON r.id=v.order_id
   WHERE (v.status='resolved')=coalesce(p_resolved,false) AND (p_before IS NULL OR v.sequence<p_before)
   ORDER BY v.sequence DESC LIMIT p_limit;
@@ -177,7 +182,7 @@ BEGIN
  SELECT b.owner_id INTO owner FROM public.businesses b WHERE b.id=r.business_id;
  INSERT INTO public.operator_actions(report_id,operator_id,action) VALUES(v.id,auth.uid(),'opened');
  RETURN jsonb_build_object('id',v.id,'category',v.category,'body',v.body,'status',v.status,'created_at',v.created_at,
-  'reporter',CASE WHEN v.reporter_id=r.customer_id THEN 'customer' ELSE 'baker' END,
+  'reporter',v.reporter_side,
   'reference',r.reference,'product_name',r.snapshot->>'product_name','order_status',r.status,
   'customer',jsonb_build_object('name',r.snapshot->>'contact_name','suspended',public.account_suspended(r.customer_id)),
   'baker',jsonb_build_object('name',r.snapshot->>'business_name','suspended',public.account_suspended(owner)),
@@ -201,7 +206,7 @@ BEGIN
   IF (v.status='resolved')=(p_action='resolve') THEN RETURN; END IF;
   UPDATE public.order_reports SET status=CASE p_action WHEN 'resolve' THEN 'resolved' ELSE 'open' END WHERE id=v.id;
   IF p_action='resolve' THEN
-   INSERT INTO public.notifications(recipient_id,order_id,kind,body) VALUES(v.reporter_id,v.order_id,'report_resolved','We looked at your report and closed it.');
+   INSERT INTO public.notifications(recipient_id,order_id,kind,body) SELECT v.reporter_id,v.order_id,'report_resolved','We looked at your report and closed it.' WHERE v.reporter_id IS NOT NULL;
   END IF;
  ELSIF p_action IN ('hide_review','show_review') THEN
   UPDATE public.order_reviews SET hidden_at=CASE p_action WHEN 'hide_review' THEN now() END WHERE order_id=v.order_id;
@@ -209,6 +214,7 @@ BEGIN
  ELSIF p_action IN ('suspend_customer','unsuspend_customer','suspend_baker','unsuspend_baker') THEN
   SELECT CASE WHEN p_action LIKE '%customer' THEN r.customer_id ELSE b.owner_id END INTO target
    FROM public.order_requests r JOIN public.businesses b ON b.id=r.business_id WHERE r.id=v.order_id;
+  IF target IS NULL THEN RAISE EXCEPTION 'This account was deleted' USING ERRCODE='23514'; END IF;
   IF p_action LIKE 'unsuspend%' THEN DELETE FROM public.account_suspensions WHERE user_id=target;
   ELSIF EXISTS(SELECT 1 FROM public.operators WHERE user_id=target) THEN RAISE EXCEPTION 'Operators cannot be suspended' USING ERRCODE='23514';
   ELSE INSERT INTO public.account_suspensions(user_id) VALUES(target) ON CONFLICT DO NOTHING; END IF;

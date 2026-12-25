@@ -425,6 +425,9 @@ check(await scalar("SELECT status FROM public.capacity_allocations WHERE order_i
 const auditSql=await readFile(new URL('./audit_reschedule_consistency.sql',import.meta.url),'utf8');
 const audit=(await db.query(auditSql)).rows[0];
 check(Number(audit.allocated_orders)>=2 && Number(audit.allocation_date_mismatch)===0,'read-only rescheduling consistency audit runs on modeled data');
-await as('authenticated',c,()=>denied(()=>db.query("SELECT public.request_account_deletion('DELETE')"),'unfinished account deletion unavailable','42501'));
+await as('authenticated',c,async()=>{
+ await denied(()=>db.query("SELECT public.request_account_deletion('DELETE')"),'first, unfinished account deletion stays unavailable','42501');
+ await denied(()=>db.query('SELECT public.delete_account()'),'account deletion needs the password again','BQ003');
+});
 console.log(`${passed} local PostgreSQL runtime checks passed. Supabase services remain unverified.`);
 await db.close();

@@ -87,6 +87,16 @@ class FakeAuthRepository implements AuthRepository {
     recovering = false;
   }
 
+  final deletions = <String>[];
+  String? deletionProblem;
+  @override
+  Future<void> deleteAccount(Identity identity, String password) async {
+    if (deletionProblem case final problem?) throw UserFacingFailure(problem);
+    deletions.add(identity.id);
+    restored = null;
+    events.add(const SessionChange(null));
+  }
+
   @override
   Future<AccountProfile> profile(String id) async {
     if (failProfile) throw StateError('Do not leak server internals');

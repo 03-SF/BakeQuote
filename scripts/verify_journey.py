@@ -11,6 +11,7 @@ import argparse
 import datetime as dt
 import html
 import json
+import os
 import re
 import subprocess
 import sys
@@ -25,6 +26,7 @@ from backend_setup import SetupError, load_live_config
 from verify_backend import Api, PNG
 
 MAIL = 'http://127.0.0.1:54324'
+SUPABASE = os.environ.get('SUPABASE', 'npx --yes supabase@2.122.0').split()  # as in tests.yml
 TIMEZONE = 'Asia/Karachi'
 DATABASE = 'supabase_db_bakequote-mobile'  # container name from supabase/config.toml
 failures = []
@@ -572,6 +574,128 @@ def safety(sara, ayesha, bilal, omar, oid):
     return sara.rows('order_reports')[0]['id']
 
 
+def remove_files(url):
+    """Runs the remove-files server function's own code, with the local stack's throwaway server key."""
+    status = subprocess.run([*SUPABASE, 'status', '-o', 'env'], capture_output=True, text=True, timeout=120).stdout
+    key = re.search(r'^(?:SECRET_KEY|SERVICE_ROLE_KEY)="(.+)"$', status, re.M).group(1)
+    code = ("import { removeFiles } from './supabase/functions/remove-files/files.ts';"
+            "console.log(JSON.stringify(await removeFiles({ supabaseUrl: process.env.URL_, serviceKey: process.env.KEY_ })));")
+    done = subprocess.run(['node', '--input-type=module', '-e', code], capture_output=True, text=True, timeout=60,
+                          env={**os.environ, 'URL_': url, 'KEY_': key})
+    if done.returncode:
+        raise AssertionError('remove-files failed: ' + done.stderr.strip()[-300:])
+    return json.loads(done.stdout)
+
+
+def leftovers(*secrets):
+    """Which of these texts are anywhere in the whole database, including Supabase's own tables?"""
+    dump = subprocess.run(['docker', 'exec', DATABASE, 'pg_dump', '-U', 'supabase_admin', '--data-only', 'postgres'],
+                          capture_output=True, text=True, timeout=60)
+    if dump.returncode or 'COPY auth.users' not in dump.stdout:
+        raise AssertionError('The local database could not be read: ' + dump.stderr.strip()[-300:])
+    return [s for s in secrets if s in dump.stdout]
+
+
+def deletion(public, sara, ayesha, bilal, stamp):
+    print('\n== Deleting an account')
+    files = lambda actor, bucket, path: actor.call('GET', f'/storage/v1/object/authenticated/{bucket}/{path}')[0] == 200
+    mahnoor = sign_up(public, 'customer', 'Mahnoor', '', stamp)
+    kamran = sign_up(public, 'baker', 'Kamran', 'Kamran Ovens', stamp)
+    open_bakery(kamran, 3)
+    hers = dict(contact_name='Mahnoor Raza', phone='03219998877', address='77 Rose Lane', cake_message='Zoya is 5', instructions='Call Mahnoor')
+
+    # A customer with a finished, an agreed and an open order, a chat, a review, a report and a draft.
+    finished = confirmed(mahnoor, ayesha, day(ayesha, 18), image=True, **hers)
+    for step in ('baking', 'ready', 'delivered'):
+        move(ayesha, finished, step)
+    ayesha.ok('record_order_advance', order_id=finished, amount_paisa=100000)
+    picture = photo(mahnoor, finished)
+    send(mahnoor, finished, 'This is Mahnoor', [picture])
+    send(ayesha, finished, 'Your cake is ready')
+    mahnoor.ok('submit_order_review', order_id=finished, rating=4, body='From Mahnoor with thanks')
+    mahnoor.ok('report_order', order_id=finished, category='other', body='A question')
+    reference = mahnoor.order(finished)['snapshot']['attachments'][0]
+    avatar = f'{mahnoor.uid}/{uuid.uuid4()}.png'
+    check(mahnoor.call('POST', '/storage/v1/object/profile-images/' + avatar, PNG, 'image/png')[0] == 200, 'The customer adds a profile image')
+    agreed = confirmed(mahnoor, ayesha, day(ayesha, 19), **hers)
+    waiting = request_order(mahnoor, ayesha, day(ayesha, 19), **hers)
+    shared = confirmed(mahnoor, kamran, day(kamran, 6), **hers)
+    for step in ('baking', 'ready', 'delivered'):
+        move(kamran, shared, step)
+    mahnoor.ok('open_request_draft', business_id=bilal.bid)
+
+    copy = mahnoor.ok('account_export_snapshot')
+    check(copy['email'] == mahnoor.email and len(copy['orders']) == 4 and copy['orders'][0]['messages'][0] == dict(copy['orders'][0]['messages'][0], mine=True, text='This is Mahnoor', photos=1)
+          and copy['orders'][0]['review']['rating'] == 4 and copy['orders'][0]['received_paisa'] == 100000, 'The data file has the profile, orders, messages, reviews and payments')
+    check(not any(secret in json.dumps(copy) for secret in (sara.email, sara.uid, ayesha.uid, ayesha.email, 'Private baker note')), 'It holds nobody else\'s account details')
+
+    if not mahnoor.ok('deletion_overview')['available']:
+        check(mahnoor.rpc('delete_account')[1] == {'code': 'BQ004'}, 'Nothing can be deleted before the server can remove files')
+    remove_files(public.url)
+    seen = mahnoor.ok('deletion_overview')
+    check(seen['available'] and seen['pending'] == 1 and [o['id'] for o in seen['blocking']] == [agreed], 'The app is told which agreed order is in the way', seen)
+    check(mahnoor.rpc('delete_account')[1] == {'code': 'BQ005'} and len(mahnoor.rows('order_requests')) == 4, 'An agreed order stops the deletion and nothing changes')
+    cancel(mahnoor, agreed, 'request')
+    cancel(ayesha, agreed, 'approve')
+    before, price = ayesha.order(finished), ayesha.ok('public_business', code=ayesha.code)
+    check(public.rpc('delete_account')[0] in (401, 403, 404) and sara.rpc('erase_orders', ids=[finished])[0] in (403, 404) and sara.rpc('claim_file_removals')[0] in (403, 404), 'Visitors and other accounts cannot delete anything')
+    check(files(ayesha, 'order-references', reference) and can_open(ayesha, picture), 'The baker can open the photos until then')
+    mahnoor.ok('delete_account')
+
+    login = lambda who: public.call('POST', '/auth/v1/token?grant_type=password', {'email': who.email, 'password': who.password})[0]
+    check(login(mahnoor) == 400, 'The deleted person cannot sign in')
+    check(all(mahnoor.rows(t) == [] for t in ('profiles', 'order_requests', 'order_messages', 'notifications', 'order_reviews')) and mahnoor.rpc('delete_account')[1] == {'code': '42501'}, 'A phone that is still signed in sees nothing')
+    after = ayesha.order(finished)
+    gone = {'contact_name': 'Deleted customer', 'phone': '', 'address': '', 'cake_message': '', 'instructions': '', 'attachments': []}
+    check(after['customer_id'] is None and after['snapshot'] == {**before['snapshot'], **gone} and [after[k] for k in ('status', 'total_paisa', 'due_at', 'reference')] == [before[k] for k in ('status', 'total_paisa', 'due_at', 'reference')],
+          'The baker still opens the finished order, with the cake, date and price but no personal details', after)
+    check(ayesha.rows('order_advances', 'order_id=eq.' + finished)[0]['amount_paisa'] == 100000 and len(ayesha.rows('request_quotes', 'order_id=eq.' + finished)) == 1, 'The baker keeps the prices and the money received')
+    check(finished in [o['id'] for o in ayesha.ok('list_orders', business_id=ayesha.bid, search='Deleted customer')], 'The baker still finds it in the list')
+    check(ayesha.order(waiting)['status'] == 'withdrawn' and updates(ayesha, waiting) == ['account_deleted'] and updates(ayesha, finished) == [], 'The open request is closed and the baker is told')
+    chat_now = ayesha.ok('conversation_details', order_id=finished)
+    check((chat_now['other_name'], chat_now['can_send']) == ('Deleted customer', False) and [m['body'] for m in ayesha.rows('order_messages', 'order_id=eq.' + finished)] == ['Your cake is ready'], 'Their messages are gone, the baker\'s own stay, and nobody can write')
+    now = ayesha.ok('public_business', code=ayesha.code)
+    check((now['review_count'], now['rating']) == (price['review_count'], price['rating']) and ayesha.ok('bakery_reviews', code=ayesha.code)[0]['body'] == '', 'The stars still count, without the words')
+    check(not can_open(ayesha, picture) and not files(ayesha, 'order-references', reference), 'The photos cannot be opened any more')
+    done = remove_files(public.url)
+    check(done == {'removed': 3, 'failed': 0} and remove_files(public.url)['removed'] == 0, 'The photo files are removed from storage, once', done)
+    left = leftovers(mahnoor.uid, mahnoor.email, 'Mahnoor', '03219998877', '77 Rose Lane', 'Zoya')
+    check(left == [], 'A search of the whole database finds none of their details', left)
+    check(leftovers(sara.email) == [sara.email], 'The same search does find someone who is still here')
+
+    # A baker with their own and others' orders. The other account of one order is already gone.
+    theirs = confirmed(sara, kamran, day(kamran, 7))
+    open_request = request_order(sara, kamran, day(kamran, 8))
+    quote(kamran, open_request, 500000)
+    send(kamran, theirs, 'Kamran here')
+    sara.ok('open_request_draft', business_id=kamran.bid)
+    sara.call('POST', '/rest/v1/saved_businesses', {'user_id': sara.uid, 'business_id': kamran.bid})
+    kamran.ok('add_order_private_note', order_id=theirs, body='Kamran private note')
+    kamran.ok('add_manual_order', business_id=kamran.bid, name='Kamran cousin', phone='0312', snapshot={'product_name': 'Tray'}, total_paisa=1000, service_date=day(kamran, 9), operation_id=str(uuid.uuid4()))
+    kamran.ok('save_baker_contact', business_id=kamran.bid, id=None, phone='0312', name='Kamran cousin')
+    cover = f'{kamran.bid}/cover/{uuid.uuid4()}.png'
+    check(kamran.call('POST', '/storage/v1/object/business-images/' + cover, PNG, 'image/png')[0] == 200, 'The baker adds a cover image')
+    seen = kamran.ok('deletion_overview')
+    check([o['id'] for o in seen['blocking']] == [theirs] and kamran.rpc('delete_account')[1] == {'code': 'BQ005'}, 'A customer\'s agreed order stops a baker too; an order added by hand does not', seen)
+    cancel(sara, theirs, 'request')
+    cancel(kamran, theirs, 'approve')
+    kamran.ok('delete_account')
+    kept = sara.order(open_request)
+    check(kept['status'] == 'declined' and kept['snapshot']['business_name'] == 'Deleted bakery' and kept['total_paisa'] == 500000 and kept['snapshot']['contact_name'] == 'Sara'
+          and sara.order(theirs)['snapshot']['product_name'] == 'Chocolate cake', 'The customer still opens their orders, from "Deleted bakery"', kept)
+    times = sara.ok('order_schedule_view', order_id=theirs)
+    check((times['time'], times['timezone']) == ('15:00', TIMEZONE) and [q['reason'] for q in sara.rows('request_quotes', 'order=version&order_id=eq.' + open_request)] == [None, 'New price'], 'The date, time and price history still load, without the baker\'s words', times)
+    check(updates(sara, open_request) == ['account_deleted'] and sara.ok('conversation_details', order_id=theirs)['other_name'] == 'Deleted bakery', 'The customer is told about the request that was open')
+    check(sara.ok('public_business', code=kamran.code) is None and sara.rpc('open_request_draft', business_id=kamran.bid)[0] != 200 and sara.rows('saved_businesses', 'business_id=eq.' + kamran.bid) == [], 'The bakery page is gone and takes no requests')
+    check(remove_files(public.url) == {'removed': 1, 'failed': 0} and public.call('GET', '/storage/v1/object/public/business-images/' + cover)[0] != 200, 'The bakery\'s images are removed')
+    left = leftovers(kamran.uid, kamran.email, kamran.code, 'Kamran', '12 Private Street, K', shared)
+    check(left == [], 'A search of the whole database finds none of the baker\'s details, nor the order both people left', left)
+    check(login(kamran) == 400 and login(sara) == 200 and len(sara.rows('profiles')) == 1, 'Other accounts are untouched')
+    again = sign_up(public, 'customer', 'Mahnoor', '', stamp)
+    check(again.uid != mahnoor.uid and again.rows('order_requests') == [], 'The same email can register again and starts empty')
+    return again
+
+
 def run(config, accounts_file):
     if urlsplit(config['SUPABASE_URL']).hostname not in ('127.0.0.1', 'localhost'):
         raise SetupError('This runner creates accounts and orders, so it only runs against a local stack.')
@@ -595,11 +719,12 @@ def run(config, accounts_file):
     notifications(sara, ayesha, bilal, oid, kept)
     omar = sign_up(public, 'customer', 'Omar', '', stamp)
     report = safety(sara, ayesha, bilal, omar, oid)
+    leaving = deletion(public, sara, ayesha, bilal, stamp)
     open_chat = request_order(sara, bilal, day(bilal, 16))
     if accounts_file:
         with open(accounts_file, 'w', encoding='utf-8') as out:
             json.dump({'order': oid, 'chat': open_chat, 'manual': kept, 'report': report, **{n: {'email': a.email, 'password': a.password, 'id': a.uid, 'business': getattr(a, 'bid', None), 'code': getattr(a, 'code', None)}
-                       for n, a in (('customer', sara), ('baker', ayesha), ('other', bilal), ('operator', omar))}}, out)
+                       for n, a in (('customer', sara), ('baker', ayesha), ('other', bilal), ('operator', omar), ('leaving', leaving))}}, out)
 
 
 def main():

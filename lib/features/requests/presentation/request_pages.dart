@@ -543,18 +543,21 @@ class RequestDetailsPage extends ConsumerWidget {
                       : '${r.productName} · ${r.variant} · Quantity ${r.input.quantity}',
                 ),
                 for (final option in r.options) Text(option),
-                Text(
-                  r.manual
-                      ? 'Service date: ${longDate(r.input.date)}'
-                      : 'Service date: ${longDate(r.input.date)}\n${r.input.fulfilment}\n${r.input.address}',
-                ),
-                Text('Contact: ${r.input.name}\n${r.input.phone}'),
+                Text('Service date: ${longDate(r.input.date)}'),
+                if (!r.manual) Text(r.input.fulfilment),
+                // Empty after the person deleted their account.
+                for (final line in [
+                  if (!r.manual) r.input.address,
+                  'Contact: ${r.input.name}',
+                  r.input.phone,
+                ])
+                  if (line.isNotEmpty) Text(line),
                 Text('Bakery timezone: ${r.timezone}'),
                 if (r.zone.isNotEmpty) Text('Delivery zone: ${r.zone}'),
                 if (r.pickupAddress.isNotEmpty)
                   Text('Pickup address: ${r.pickupAddress}'),
-                Text(r.input.message),
-                Text(r.input.instructions),
+                for (final line in [r.input.message, r.input.instructions])
+                  if (line.isNotEmpty) Text(line),
                 if (r.manual)
                   Text('Price: ${pkr(r.total)}')
                 else ...[
@@ -577,7 +580,7 @@ class RequestDetailsPage extends ConsumerWidget {
                 else
                   OrderBalance(orderId: id, record: r),
                 for (final path in r.input.attachments) RequestImage(path),
-                Text('Created: ${r.created}'),
+                Text('Created: ${momentLabel(r.created)}'),
                 ref
                     .watch(requestEventsProvider(id))
                     .when(

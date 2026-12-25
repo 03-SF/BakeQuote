@@ -141,6 +141,53 @@ class SupabaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> deleteAccount(Identity identity, String password) async {
+    var gone = false;
+    try {
+      await client.auth.signInWithPassword(
+        email: identity.email,
+        password: password,
+      );
+    } on AuthException catch (error) {
+      if (error.code != 'invalid_credentials') rethrow;
+      // The answer to an earlier try may have been lost on the way.
+      gone = await _isDeleted();
+      if (!gone) throw const UserFacingFailure('The password is not right.');
+    }
+    if (!gone) {
+      try {
+        await client.rpc('delete_account');
+      } on PostgrestException catch (error) {
+        throw UserFacingFailure(switch (error.code) {
+          'BQ003' => 'Enter your password again.',
+          'BQ004' =>
+            'Accounts cannot be deleted right now. Try again later. Nothing was deleted.',
+          'BQ005' =>
+            'You have an order in progress. Finish or cancel it first. Nothing was deleted.',
+          _ => 'Something went wrong. Nothing was deleted. Try again.',
+        });
+      }
+    }
+    for (final key in preferences.getKeys().toList()) {
+      if (key.contains(identity.id)) await preferences.remove(key);
+    }
+    try {
+      await logout();
+    } catch (_) {
+      // This device is signed out; the server no longer knows the session.
+    }
+  }
+
+  Future<bool> _isDeleted() async {
+    try {
+      await client.auth.getUser();
+      return false;
+    } on AuthException catch (error) {
+      return error.code == 'user_not_found';
+    }
+  }
+
+  @override
   Future<AccountProfile> profile(String userId) async {
     final p = await client
         .from('profiles')

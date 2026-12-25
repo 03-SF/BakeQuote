@@ -1,9 +1,11 @@
-// node --test scripts/send_push.test.mjs
-// Runs the push sender against stand-ins for Supabase, Google and Firebase.
+// node --test scripts/server_functions.test.mjs
+// Runs the server functions against stand-ins for Supabase, Google and Firebase.
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
+import { jobHandler } from '../supabase/functions/_shared/server.ts';
+import { removeFiles } from '../supabase/functions/remove-files/files.ts';
 import { sendWaiting } from '../supabase/functions/send-push/push.ts';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -76,4 +78,41 @@ test('the push says what happened and which order to open', async () => {
 
 test('nothing waiting means no Google sign-in', async () => {
   assert.equal((await run([], {})).signIns, 0);
+});
+
+test('files are removed bucket by bucket, and a failed bucket stays waiting', async () => {
+  let waiting = [['a', '1'], ['b', '2'], ['a', '3']].map(([bucket_id, name]) => ({ bucket_id, name }));
+  const finished = [];
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    if (request.url.endsWith('claim_file_removals')) {
+      response.end(JSON.stringify(waiting));
+      waiting = [];
+    } else if (request.url.endsWith('finish_file_removals')) {
+      finished.push(JSON.parse(body));
+      response.writeHead(204).end();
+    } else {
+      assert.equal(request.method, 'DELETE');
+      response.writeHead(request.url === '/storage/v1/object/a' ? 200 : 500).end('[]');
+    }
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const counts = await removeFiles({ supabaseUrl: `http://127.0.0.1:${server.address().port}`, serviceKey: 'server-key' });
+    assert.deepEqual(counts, { removed: 2, failed: 1 });
+    assert.deepEqual(finished, [{ p_bucket_id: 'a', p_names: ['1', '3'] }]);
+  } finally {
+    server.close();
+  }
+});
+
+test('a server function answers only callers with the secret', async () => {
+  const env = { JOB_SECRET: 'right', SUPABASE_URL: 'x', SUPABASE_SERVICE_ROLE_KEY: 'y' };
+  const call = async (settings, headers) =>
+    (await jobHandler((name) => settings[name], async () => ({ ok: true }))(new Request('http://x', { method: 'POST', headers }))).status;
+  assert.equal(await call(env, { 'x-job-secret': 'right' }), 200);
+  assert.equal(await call(env, { 'x-job-secret': 'wrong' }), 401);
+  assert.equal(await call(env, {}), 401);
+  assert.equal(await call({ ...env, JOB_SECRET: undefined }, { 'x-job-secret': 'undefined' }), 401);
 });

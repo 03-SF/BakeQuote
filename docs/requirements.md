@@ -14,7 +14,7 @@ BakeQuote lets home and small bakeries take custom cake and cupcake orders. A cu
 |---|---|
 | Customer | Find a bakery, request an order, agree to a quote, track the order, message, review |
 | Baker | Run one bakery: menu, prices, availability, quotes, orders, customers |
-| Support operator (**New**) | Handle reports and account deletion requests |
+| Support operator (**New**) | Handle reports |
 
 **Already decided**
 
@@ -37,8 +37,8 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | ACC-2 | Log in, log out, reset the password, stay signed in | Must | Written |
 | ACC-3 | Choose customer or baker at first sign-in | Must | Written |
 | ACC-4 | Edit name, phone and a private profile photo | Must | Written |
-| ACC-5 | Delete the account from inside the app | Must | Missing (disabled) |
-| ACC-6 | Export own data | Later | Partial (shown on screen) |
+| ACC-5 | Delete the account from inside the app | Must | Done locally; needs the file remover online |
+| ACC-6 | Export own data | Later | Done locally |
 
 ### M2. Bakery setup and catalog
 

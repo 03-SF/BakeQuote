@@ -17,6 +17,7 @@ import '../features/communication/presentation/notifications_page.dart';
 import '../features/communication/presentation/chat_page.dart';
 import '../features/discovery/domain/discovery.dart';
 import '../features/requests/requests.dart';
+import '../features/account/presentation/delete_account_page.dart';
 import '../features/safety/presentation/blocked_page.dart';
 import '../features/safety/presentation/reports_page.dart';
 import '../features/availability/application/availability_controller.dart';
@@ -84,6 +85,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: '/live/$role/blocked',
             builder: (context, state) => const BlockedPage(),
+          ),
+          GoRoute(
+            path: '/live/$role/delete-account',
+            builder: (context, state) => DeleteAccountPage(role: role),
           ),
           GoRoute(
             path: '/live/$role/reports',

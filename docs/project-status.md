@@ -2,6 +2,27 @@
 
 Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 
+## Phase 7: Account deletion and data export
+
+Finished on the **local test backend**.
+
+- Account has "Download my data" and "Delete account". Deleting asks for the password, says what goes and what stays, and lists agreed orders that must be finished first.
+- After deletion the login is gone, a search of the whole database finds none of the person's details, their photo files are removed, and the other person's orders still open.
+- Faults fixed: the order history showed internal codes; an order of a deleted bakery could not load its schedule; saving the data file failed in browsers without a share menu.
+
+| Check (2026-12-26, Linux) | Result |
+|---|---|
+| `flutter test` (simulated data) | 116 passed |
+| Modeled SQL | 168 passed |
+| Database permissions (pgTAP) | 115 passed |
+| Full journey over the real API, including real files | 226 passed |
+| App data layer | 9 passed |
+| Server functions against stand-ins, and `remove-files` in the real server runtime (Deno) | 5 passed; started and answered |
+| Deleting, a wrong password, the data file and the kept orders in a browser | Passed |
+| Saving the data file on a real phone | **Not tested** |
+
+Online, deletion stays off until `remove-files` runs there: [server-functions.md](server-functions.md). The legal position is not confirmed ([decisions.md](decisions.md), Phase 7).
+
 ## Phase 6: Reviews and safety
 
 Finished on the **local test backend**.
@@ -28,7 +49,7 @@ Finished on the **local test backend**, except delivery to real phones.
 
 - Each side is told about every important order change. A bell shows the unread count and opens the list.
 - An order that is open on screen changes by itself when the other person acts. So do the order lists, the calendar and the day view.
-- Push is written: phone registration, a queue with retries, and the sender. It needs the owner's Firebase project and, for iPhones, an Apple developer account: [push-setup.md](push-setup.md).
+- Push is written: phone registration, a queue with retries, and the sender. It needs the owner's Firebase project and, for iPhones, an Apple developer account: [server-functions.md](server-functions.md).
 
 | Check (2026-12-26, Linux) | Result |
 |---|---|

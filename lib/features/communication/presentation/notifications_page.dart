@@ -20,7 +20,7 @@ IconData _icon(String kind) => switch (kind) {
   'status_withdrawn' => Icons.event_busy_outlined,
   'reviewed' => Icons.star_outline,
   'report' || 'report_resolved' => Icons.flag_outlined,
-  'account' => Icons.info_outline,
+  'account' || 'account_deleted' => Icons.info_outline,
   _ => Icons.cake_outlined,
 };
 
