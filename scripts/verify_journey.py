@@ -232,6 +232,7 @@ def main_journey(sara, ayesha, bilal):
     check(bilal.rpc('record_order_advance', order_id=oid, amount_paisa=1)[1] == {'code': '42501'} and bilal.rows('order_advances') == [],
           'Another baker cannot record or see money received')
     check(sara.rpc('record_order_advance', order_id=oid, amount_paisa=580000)[1] == {'code': '42501'}, 'Customer cannot record money received')
+    check([a['amount_paisa'] for a in sara.rows('order_advances')] == [200000], 'Customer sees the money received on their order')
     ayesha.ok('add_order_private_note', order_id=oid, body='Private baker note')
     check(sara.rows('order_private_notes') == [], 'Customer cannot see private notes')
     listed = [o for o in ayesha.ok('baker_today', business_id=ayesha.bid, date=date)['orders'] if o['id'] == oid]
@@ -282,12 +283,8 @@ def expiry(sara, ayesha):
     quote(ayesha, oid, 500000)
     agree(sara, oid)
     expire_quotes(oid)
-    check(ayesha.rpc('confirm_order_local', **confirm_args(ayesha, oid))[1] == {'code': 'BQ001'}, 'Baker cannot confirm once the agreed quote has expired')
-    quote(ayesha, oid, 500000)
-    agree(sara, oid)
     args = confirm_args(ayesha, oid)
-    ayesha.ok('confirm_order_local', **args)
-    expire_quotes(oid)
+    check(ayesha.rpc('confirm_order_local', **args)[0] == 200, 'Baker can still confirm after the end date when the customer agreed in time')
     check(ayesha.ok('confirm_order_local', **args)['status'] == 'confirmed' and move(ayesha, oid, 'baking')[0] == 200,
           'A confirmed order continues after its quote ends')
 

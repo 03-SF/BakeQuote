@@ -107,7 +107,8 @@ void main() {
     final client = await signIn('baker');
     final user = client.auth.currentUser!.id;
     final id = accounts['order'] as String;
-    final quotes = await OrderRepository(client, user).quotes(id);
+    final orders = OrderRepository(client, user);
+    final quotes = await orders.quotes(id);
     final [newest, estimate] = quotes;
     expect(estimate['expires_at'], isNull);
     expect(newest['valid_until'], isNotNull);
@@ -117,8 +118,8 @@ void main() {
       user,
       accounts['baker']['business'],
     );
-    expect(await operations.received(id), 200000);
-    expect(await operations.received(accounts['manual']), 0);
+    expect(await orders.received(id), 200000);
+    expect(await orders.received(accounts['manual']), 0);
     final order = await (await requests(client)).order(id);
     final listed = (await operations.today(
       order.input.date,

@@ -7,8 +7,8 @@ Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 Finished on the **local test backend**. The hosted Supabase project has not been touched.
 
 - Quotes, manual order prices and money received are typed in rupees: `5800`, `5,800` or `5800.50`.
-- A quote is valid for 3 days unless the baker chooses 1 to 30. After that nobody can agree to it or confirm it until the baker sends a new one.
-- An order shows its price, the total received and the balance to collect. The Today page shows the balance for each order.
+- A quote is valid for 3 days unless the baker chooses 1 to 30. After that the customer cannot agree to it until the baker sends a new one. If the customer agreed in time, the baker can still confirm.
+- An order shows its price, the total received and the balance to collect, to both sides. The Today page shows the balance for each order.
 
 ### Faults found and fixed
 

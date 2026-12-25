@@ -26,7 +26,11 @@ class SignedIn extends AuthController {
 }
 
 class FakeOrders implements OrderRepository {
+  FakeOrders([this.operations]);
+  final FakeOperations? operations;
   final sent = <Map<String, dynamic>>[];
+  @override
+  Future<int> received(String orderId) async => operations?.amount ?? 0;
   @override
   Future<Map<String, dynamic>> reviseQuote({
     required String orderId,
@@ -68,8 +72,6 @@ class FakeOperations implements BakerOperationsRepository {
     required int totalPaisa,
     bool acknowledgeLeadTime = false,
   }) async => manualTotals.add(totalPaisa);
-  @override
-  Future<int> received(String orderId) async => amount;
   @override
   Future<void> recordAdvance(String orderId, int amountPaisa) async =>
       amount = amountPaisa;
@@ -133,7 +135,7 @@ Future<void> pump(
       overrides: [
         authControllerProvider.overrideWith(() => SignedIn(role)),
         orderRepositoryProvider.overrideWith(
-          (ref) async => orders ?? FakeOrders(),
+          (ref) async => orders ?? FakeOrders(operations),
         ),
         bakerOperationsRepositoryProvider.overrideWith(
           (ref) async => operations ?? FakeOperations(),
@@ -222,31 +224,40 @@ void main() {
     expect(find.text('A quote can be valid for 1 to 30 days.'), findsOneWidget);
   });
 
-  testWidgets('An expired quote cannot be agreed or confirmed', (tester) async {
-    for (final expired in [false, true]) {
-      final shown = expired ? findsNothing : findsOneWidget;
-      await pump(
-        tester,
-        OrderActionPanel(orderId: 'order', record: record()),
-        role: 'customer',
-        expired: expired,
-      );
-      expect(find.text('Acknowledge exact quote'), shown);
-      expect(find.text('Valid until the end of 2026-12-28.'), shown);
-      expect(find.text('Withdraw request'), findsOneWidget);
-      await pump(
-        tester,
-        OrderActionPanel(orderId: 'order', record: record(agreed: 2)),
-        expired: expired,
-      );
-      expect(find.text('Confirm production order'), shown);
-      expect(find.text('Issue exact quote'), findsOneWidget);
-      expect(
-        find.textContaining('Send a new quote to continue'),
-        expired ? findsOneWidget : findsNothing,
-      );
-    }
-  });
+  testWidgets(
+    'An expired quote cannot be agreed, but one agreed in time is confirmed',
+    (tester) async {
+      for (final expired in [false, true]) {
+        final shown = expired ? findsNothing : findsOneWidget;
+        await pump(
+          tester,
+          OrderActionPanel(orderId: 'order', record: record()),
+          role: 'customer',
+          expired: expired,
+        );
+        expect(find.text('Acknowledge exact quote'), shown);
+        expect(find.text('Valid until the end of 2026-12-28.'), shown);
+        expect(find.text('Withdraw request'), findsOneWidget);
+        await pump(
+          tester,
+          OrderActionPanel(orderId: 'order', record: record(agreed: 2)),
+          expired: expired,
+        );
+        expect(find.text('Confirm production order'), findsOneWidget);
+        expect(find.textContaining('Send a new quote'), findsNothing);
+        await pump(
+          tester,
+          OrderActionPanel(orderId: 'order', record: record()),
+          expired: expired,
+        );
+        expect(find.text('Confirm production order'), findsNothing);
+        expect(
+          find.textContaining('Send a new quote to continue'),
+          expired ? findsOneWidget : findsNothing,
+        );
+      }
+    },
+  );
 
   testWidgets('Expiry does not affect an order that is already confirmed', (
     tester,

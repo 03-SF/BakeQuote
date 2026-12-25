@@ -340,16 +340,10 @@ await as('authenticated',c,()=>denied(()=>db.query("SELECT public.record_order_a
 await renew();
 await as('authenticated',c,()=>db.query("SELECT public.record_order_agreement($1,2,'Customer agreed to revised quote',NULL)",[order]));
 await expire();
-await as('authenticated',a,()=>denied(()=>db.query("SELECT public.confirm_order_local($1,4,2,'12:00',$2)",[order,confirmOp]),'baker cannot confirm an expired quote','BQ001'));
-check(await scalar('SELECT status FROM public.order_requests WHERE id=$1',[order])==='pending','expired confirmation leaves order pending');
-await renew();
 await as('authenticated',a,async()=>{
  const confirmed=await scalar("SELECT to_jsonb(public.confirm_order_local($1,4,2,'12:00',$2))",[order,confirmOp]);
- check(confirmed.status==='confirmed','agreed current quote confirms');
+ check(confirmed.status==='confirmed','quote agreed in time confirms after it expired');
  check(await scalar("SELECT (due_at AT TIME ZONE 'Asia/Karachi')::time = time '12:00' FROM public.order_requests WHERE id=$1",[order]),'due time uses bakery timezone');
-});
-await expire();
-await as('authenticated',a,async()=>{
  const retry=await scalar('SELECT to_jsonb(public.confirm_order($1,4,2,$2,$3))',[order,due,confirmOp]);
  check(retry.id===order && retry.status==='confirmed','confirmation exact retry is idempotent');
  await denied(()=>db.query('SELECT public.confirm_order($1,4,1,$2,$3)',[order,due,confirmOp]),'confirmation operation ID cannot be reused with different input','40001');

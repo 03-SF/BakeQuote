@@ -143,6 +143,18 @@ class OrderRepository {
         'p_order_id': id,
       });
 
+  /// Everything the baker has recorded as received for an order so far.
+  Future<int> received(String orderId) async {
+    _session();
+    final row = await client
+        .from('order_advances')
+        .select('amount_paisa')
+        .eq('order_id', orderId)
+        .maybeSingle();
+    _session();
+    return row?['amount_paisa'] as int? ?? 0;
+  }
+
   Future<String?> cancellationStatus(String id) async {
     _session();
     final row = await client
@@ -217,6 +229,11 @@ final orderScheduleProvider = FutureProvider.autoDispose
           (await ref.watch(orderRepositoryProvider.future)).schedule(id),
       retry: (_, _) => null,
     );
+final orderReceivedProvider = FutureProvider.autoDispose.family<int, String>(
+  (ref, id) async =>
+      (await ref.watch(orderRepositoryProvider.future)).received(id),
+  retry: (_, _) => null,
+);
 final orderCancellationProvider = FutureProvider.autoDispose
     .family<String?, String>(
       (ref, id) async => (await ref.watch(

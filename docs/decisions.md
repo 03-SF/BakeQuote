@@ -3,8 +3,8 @@
 ## Phase 2: prices, quotes and payments (2026-12-26)
 
 55. The owner approved quotes valid for 3 days. The baker can choose 1 to 30 days per quote; the range is an implementation default. The last day is a date in the bakery's timezone, runs to the end of that day, and is never later than the requested date.
-56. Only quotes a baker sends expire. The automatic first estimate and quotes sent before migration `20261226000100` do not. An expired quote blocks both agreement and confirmation, even if the customer agreed in time; the baker sends a new quote. Confirmed orders are unaffected.
-57. Money received is one running total per order, not a list of payments, so a mistake is corrected by entering the right total. It stays a record of money received outside the app. The app shows it to the baker only; the database also lets the order's own customer read it, but not change it.
+56. Only quotes a baker sends expire. The automatic first estimate and quotes sent before migration `20261226000100` do not. An expired quote blocks agreement until the baker sends a new one. If the customer agreed in time, the baker can still confirm later.
+57. Money received is one running total per order, not a list of payments, so a mistake is corrected by entering the right total. It stays a record of money received outside the app. Both sides see the total and the balance; only the baker can change it.
 
 ## Owner lifecycle decision (2026-10-29)
 

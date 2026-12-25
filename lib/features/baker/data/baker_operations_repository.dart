@@ -73,18 +73,6 @@ class BakerOperationsRepository {
     });
   }
 
-  /// Everything the baker has recorded as received for an order so far.
-  Future<int> received(String orderId) async {
-    _session();
-    final row = await client
-        .from('order_advances')
-        .select('amount_paisa')
-        .eq('order_id', orderId)
-        .maybeSingle();
-    _session();
-    return row?['amount_paisa'] as int? ?? 0;
-  }
-
   /// Replaces the recorded total; it does not add to it.
   Future<void> recordAdvance(String orderId, int amountPaisa) async {
     await _rpc('record_order_advance', {
@@ -161,13 +149,6 @@ final bakerOperationsRepositoryProvider =
         auth.profile!.businessId!,
       );
     });
-
-final orderReceivedProvider = FutureProvider.autoDispose.family<int, String>(
-  (ref, orderId) async => (await ref.watch(
-    bakerOperationsRepositoryProvider.future,
-  )).received(orderId),
-  retry: (_, _) => null,
-);
 
 final bakerTodayProvider = FutureProvider.autoDispose.family<BakerDay, String?>(
   (ref, date) async {

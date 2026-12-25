@@ -2,7 +2,7 @@
 
 ## Quote expiry and balances (migration 20261226000100)
 
-`request_quotes` gains `valid_until` (bakery-local date, for display) and `expires_at` (the exact moment, for enforcement); both are null for estimates and older quotes. `revise_order_quote` takes `p_valid_days` (default 3, 1 to 30). `record_order_agreement` and `confirm_order` refuse an expired quote with SQLSTATE `BQ001`. Repeating an already finished confirmation still succeeds. `baker_today` returns `advance_paisa` with each order.
+`request_quotes` gains `valid_until` (bakery-local date, for display) and `expires_at` (the exact moment, for enforcement); both are null for estimates and older quotes. `revise_order_quote` takes `p_valid_days` (default 3, 1 to 30). `record_order_agreement` refuses an expired quote with SQLSTATE `BQ001`. `confirm_order` does not check expiry, because it already requires agreement to the current quote, which is only possible in time. `baker_today` returns `advance_paisa` with each order.
 
 ## Approved lifecycle and compatibility (migration 20261029000800)
 

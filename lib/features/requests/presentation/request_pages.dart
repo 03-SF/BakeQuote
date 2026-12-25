@@ -668,7 +668,9 @@ class RequestDetailsPage extends ConsumerWidget {
                 OrderReviewPanel(orderId: id),
               if (ref.read(authControllerProvider).profile?.experience ==
                   'baker')
-                BakerPrivateOperationsPanel(orderId: id, record: r),
+                BakerPrivateOperationsPanel(orderId: id, record: r)
+              else
+                OrderBalance(orderId: id, record: r),
               for (final path in r.input.attachments) RequestImage(path),
               Text('Created: ${r.created}'),
               ref
@@ -757,6 +759,34 @@ class _OrderSynchronizationPanelState
   );
 }
 
+/// Price, money received and what is left. Both sides see the same numbers;
+/// only the baker can change them.
+class OrderBalance extends ConsumerWidget {
+  const OrderBalance({required this.orderId, required this.record, super.key});
+  final String orderId;
+  final RequestRecord record;
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text('Payments', style: Theme.of(context).textTheme.titleLarge),
+      Text('Current price: ${pkr(record.total)}'),
+      ref
+          .watch(orderReceivedProvider(orderId))
+          .when(
+            data: (received) => Text(
+              'Received so far: ${pkr(received)}\n${{'declined', 'withdrawn', 'cancelled'}.contains(record.status) ? 'This order is ${record.status}, so nothing is due.' : balanceText(record.total, received)}',
+            ),
+            loading: () => const LinearProgressIndicator(),
+            error: (_, _) => TextButton(
+              onPressed: () => ref.invalidate(orderReceivedProvider(orderId)),
+              child: const Text('Could not load payments. Retry'),
+            ),
+          ),
+    ],
+  );
+}
+
 class BakerPrivateOperationsPanel extends ConsumerStatefulWidget {
   const BakerPrivateOperationsPanel({
     required this.orderId,
@@ -832,21 +862,7 @@ class _BakerPrivateOperationsPanelState
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text('Payments', style: Theme.of(context).textTheme.titleLarge),
-      Text('Current price: ${pkr(widget.record.total)}'),
-      ref
-          .watch(orderReceivedProvider(widget.orderId))
-          .when(
-            data: (received) => Text(
-              'Received so far: ${pkr(received)}\n${{'declined', 'withdrawn', 'cancelled'}.contains(widget.record.status) ? 'This order is ${widget.record.status}, so nothing is due.' : balanceText(widget.record.total, received)}',
-            ),
-            loading: () => const LinearProgressIndicator(),
-            error: (_, _) => TextButton(
-              onPressed: () =>
-                  ref.invalidate(orderReceivedProvider(widget.orderId)),
-              child: const Text('Could not load payments. Retry'),
-            ),
-          ),
+      OrderBalance(orderId: widget.orderId, record: widget.record),
       const SizedBox(height: 12),
       TextField(
         controller: advance,
@@ -1152,8 +1168,12 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
     final quoteEstimate = latest?['estimate'];
     final canReview =
         quoteEstimate is Map && quoteEstimate['total_paisa'] is int;
+    final agreed = r.agreedQuoteVersion == r.currentQuoteVersion;
+    // Expiry only stops new agreement, not an order agreed in time.
     final expired =
-        pending && quoteHasExpired(latest?['expires_at'], DateTime.now());
+        pending &&
+        !agreed &&
+        quoteHasExpired(latest?['expires_at'], DateTime.now());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1225,6 +1245,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
                     '${quote['reason'] == null ? 'First estimate' : 'Quote v${quote['version']}'}: ${pkr(quote['estimate']['total_paisa'])}${quote['version'] == r.currentQuoteVersion ? ' (current)' : ''}${quote['reason'] == null ? '' : ' — ${quote['reason']}'}',
                   ),
                   if (pending &&
+                      !agreed &&
                       !expired &&
                       quote['version'] == r.currentQuoteVersion &&
                       quote['valid_until'] != null)
@@ -1272,7 +1293,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
             decoration: const InputDecoration(
               labelText: 'Valid for (days)',
               helperText:
-                  '1 to 30. A quote never lasts beyond the requested date.',
+                  '1 to 30 days for the customer to agree. Never beyond the requested date.',
               helperMaxLines: 6,
             ),
           ),
@@ -1293,10 +1314,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
             child: const Text('Decline request'),
           ),
         ],
-        if (!isBaker &&
-            pending &&
-            !expired &&
-            r.agreedQuoteVersion != r.currentQuoteVersion) ...[
+        if (!isBaker && pending && !expired && !agreed) ...[
           TextFormField(
             controller: basis,
             decoration: const InputDecoration(
@@ -1336,10 +1354,9 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
                   },
             child: const Text('Withdraw request'),
           ),
-        if (isBaker &&
-            pending &&
-            !expired &&
-            r.agreedQuoteVersion == r.currentQuoteVersion) ...[
+        if (!isBaker && pending && agreed)
+          const Text('You agreed to this price. The baker confirms next.'),
+        if (isBaker && pending && agreed) ...[
           Text('Choose a due time in the bakery timezone: ${r.timezone}.'),
           FilledButton(
             onPressed: locked ? null : confirmOrder,
