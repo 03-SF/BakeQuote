@@ -1,6 +1,6 @@
 # Non-functional requirements register
 
-Current owner scope: **offline functionality is excluded**. Retain connection-failure feedback, session and recoverable-input persistence, and protected/idempotent online retry; do not infer an offline browsing, editing, queue or synchronization requirement. Historical offline-feature statements below are superseded. The [phase completion matrix](phase-completion-matrix.md) records actual acceptance and the approved lifecycle/legacy compatibility path.
+Current owner scope: **offline functionality is excluded**. Retain connection-failure feedback, session and recoverable-input persistence, and protected/idempotent online retry; do not infer an offline browsing, editing, queue or synchronization requirement. Historical offline-feature statements below are superseded. The [phase completion matrix](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/phase-completion-matrix.md) records actual acceptance and the approved lifecycle/legacy compatibility path.
 
 ## Current Phase 5 evidence overlay (2026-10-29)
 
@@ -14,7 +14,7 @@ The baseline IDs/acceptance criteria below remain stable. This overlay supersede
 | DAT-05/06/08 | No automatic authoritative write retry; explicit same-token recovery. Upload failure retains input; abandoned paths retired under draft lock; submitted attachments cannot be cleaned. | Positive hosted uncertain-upload/submission fault injection and cleanup after local-storage loss. |
 | PERF-07, A11Y/compatibility | Lists bounded to 20-row pages, private signed images 300 seconds; 390px/200% text builder Back test passes. | No performance numbers measured; native keyboard, screen reader, permissions and device matrix deferred. |
 
-Full suite/evidence counts and exact blockers are in [integration verification](integration-verification.md). Private reference count of three is a proposed engineering default requiring owner review. Server file-content scanning, retention and cleanup after lost local queues remain future requirements, not verified capabilities.
+Full suite/evidence counts and exact blockers are in [integration verification](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/integration-verification.md). Private reference count of three is a proposed engineering default requiring owner review. Server file-content scanning, retention and cleanup after lost local queues remain future requirements, not verified capabilities.
 
 Status: Phase 3A baseline, 2026-10-26. `Proposed` targets are engineering proposals for owner review, not previously approved commitments. Verification status distinguishes source/tests from real backend and device evidence. BakeQuote is English-only; no localization or RTL requirement is active.
 

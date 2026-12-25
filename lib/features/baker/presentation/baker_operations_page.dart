@@ -34,9 +34,23 @@ class BakerTodayPage extends ConsumerWidget {
           data: (value) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${value.date} · ${value.timezone}'),
+              if (!value.acceptsOrders) ...[
+                const Text(
+                  'Customers cannot order yet. Complete and activate your bakery, then set your availability.',
+                ),
+                FilledButton(
+                  onPressed: () => context.go('/live/baker/setup'),
+                  child: const Text('Open baker setup'),
+                ),
+                OutlinedButton(
+                  onPressed: () => context.go('/live/baker/calendar'),
+                  child: const Text('Set availability'),
+                ),
+              ],
+              if (value.timezone.isNotEmpty)
+                Text('${value.date} · ${value.timezone}'),
               Text('Pending requests: ${value.pending}'),
-              if (value.orders.isEmpty)
+              if (value.timezone.isNotEmpty && value.orders.isEmpty)
                 const Text('No confirmed production for this date.'),
               for (final order in value.orders)
                 Card(

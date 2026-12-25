@@ -125,6 +125,8 @@ void main() {
         400,
         scrollable: find.byType(Scrollable).first,
       );
+      await tester.ensureVisible(find.text('Use product changes'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Use product changes'));
       await tester.pumpAndSettle();
       await tester.scrollUntilVisible(

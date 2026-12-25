@@ -48,6 +48,7 @@ class BakerOperationsRepository {
       date: result['date'] ?? '',
       timezone: result['timezone'] ?? '',
       pending: result['pending'] ?? 0,
+      active: result['active'] ?? true,
       orders: [
         for (final row in result['orders'] ?? <dynamic>[])
           BakerOrderSummary(

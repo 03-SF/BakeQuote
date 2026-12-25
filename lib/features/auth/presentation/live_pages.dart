@@ -84,11 +84,6 @@ class LivePage extends ConsumerWidget {
           style: Theme.of(context).textTheme.headlineLarge,
         ),
         const SizedBox(height: 24),
-        if (profile.businessId != null)
-          FilledButton(
-            onPressed: () => context.go('/live/baker/setup'),
-            child: const Text('Open baker setup'),
-          ),
         SectionCard(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -102,17 +97,10 @@ class LivePage extends ConsumerWidget {
               if (profile.businessName != null) ...[
                 const SizedBox(height: 12),
                 Text(profile.businessName!),
-                Text(
-                  s.t(
-                    'Open baker setup to edit your business, catalog and pricing.',
-                  ),
-                ),
               ],
               const SizedBox(height: 16),
               Text(
-                s.t(
-                  'Your account is connected. Ordering and bakery operations arrive in later phases.',
-                ),
+                s.t('Open an order from Orders to read and send its messages.'),
               ),
             ],
           ),
@@ -183,6 +171,13 @@ class _LiveAccountState extends ConsumerState<LiveAccount> {
         const SizedBox(height: 16),
         const AuthMessage(),
         Text(state.identity!.email, textDirection: TextDirection.ltr),
+        if (widget.profile.businessId != null) ...[
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: () => context.go('/live/baker/setup'),
+            child: const Text('Open baker setup'),
+          ),
+        ],
         const SizedBox(height: 24),
         const AccountLifecyclePanel(),
         const SizedBox(height: 24),

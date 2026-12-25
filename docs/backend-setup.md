@@ -1,6 +1,6 @@
 # Supabase development setup
 
-Current Phase 5–6 acceptance setup: use three independently verified development identities and a dedicated bakery through the Windows-protected local setup in [the phase completion matrix](phase-completion-matrix.md#phase-56-live-acceptance-setup). After owner setup, the assistant can create two disposable Pending requests and run the approved production lifecycle using normal user sessions. Account deletion and conversation attachments remain unavailable. Offline functionality is excluded; normal online recovery and session persistence remain.
+Current Phase 5–6 acceptance setup: use three independently verified development identities and a dedicated bakery through the Windows-protected local setup in [the phase completion matrix](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/phase-completion-matrix.md#phase-56-live-acceptance-setup). After owner setup, the assistant can create two disposable Pending requests and run the approved production lifecycle using normal user sessions. Account deletion and conversation attachments remain unavailable. Offline functionality is excluded; normal online recovery and session persistence remain.
 
 ## Current Phase 5 commands (2026-10-29)
 
@@ -30,7 +30,7 @@ python scripts/verify_cross_account.py
 python scripts/verify_phase5.py
 ```
 
-The single-account runner reads the existing ignored `config/email-check.local.json` fixture and never sends email. The three-account runner uses environment variables described in [verification](integration-verification.md), leaves one test Pending request for inspection, and refuses to overwrite an unsent draft. Client/public keys are not deployment privileges; no service-role key is used for permission tests.
+The single-account runner reads the existing ignored `config/email-check.local.json` fixture and never sends email. The three-account runner uses environment variables described in [verification](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/integration-verification.md), leaves one test Pending request for inspection, and refuses to overwrite an unsent draft. Client/public keys are not deployment privileges; no service-role key is used for permission tests.
 
 ```powershell
 npx.cmd --yes supabase@2.122.0 migration list --linked
@@ -46,9 +46,9 @@ node scripts/sql-test/verify.mjs
 flutter build apk --debug --dart-define-from-file=config/local.json
 ```
 
-Ignored native config remains `config/local.json`; ignored browser config is `config/web.local.json`. Both use `APP_MODE`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_CALLBACK_BASE`. Browser base is `http://localhost:7357/auth`; native base is `dev.bakequote.mobile://auth`. Keep exact `/verify` and `/reset` redirects separately allowlisted and email confirmation enabled. Do not change native callbacks to a web address. Browser success does not verify native dispatch/storage/permissions. See [Phase 5 demonstration](phase-5-handoff.md).
+Ignored native config remains `config/local.json`; ignored browser config is `config/web.local.json`. Both use `APP_MODE`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `AUTH_CALLBACK_BASE`. Browser base is `http://localhost:7357/auth`; native base is `dev.bakequote.mobile://auth`. Keep exact `/verify` and `/reset` redirects separately allowlisted and email confirmation enabled. Do not change native callbacks to a web address. Browser success does not verify native dispatch/storage/permissions. See [Phase 5 demonstration](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/phase-5-handoff.md).
 
-Latest attempt and scenario-by-scenario evidence: [live integration verification](integration-verification.md). Live acceptance remains blocked until the documented development project/configuration/accounts exist.
+Latest attempt and scenario-by-scenario evidence: [live integration verification](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/integration-verification.md). Live acceptance remains blocked until the documented development project/configuration/accounts exist.
 
 Start with the short numbered [hosted development owner guide](hosted-development-setup.md) when Docker/Podman are unavailable. HTTP runners now validate configuration and every required account before requests; `--preflight-only` checks these inputs without contacting Supabase. Missing setup reports `BLOCKED` (exit 2), not a raw file exception. No key values are printed. Actual registration, verification/resend and recovery are explicitly manual Flutter/email acceptance; the HTTP runner no longer sends signup to an invented example.test mailbox.
 
@@ -147,7 +147,7 @@ foreach ($testRole in $testRoles) {
 }
 ```
 
-Use isolated fixture accounts: the script initializes/updates their names, tests token refresh and ownership, and uploads/removes test images. Request bodies/tokens are not printed. The script verifies anonymous rejection, cross-profile/cross-business writes, forbidden experience assignment, own uploads, unrelated private-file access and closed future buckets. It does not test new registration, actual email delivery, app restarts, native callbacks or UI account caching; follow the [current evidence matrix](integration-verification.md) for those. Real registration must be observed in Flutter with a fresh permitted inbox; a placeholder signup address or an enumeration-safe response is not evidence of delivered verification.
+Use isolated fixture accounts: the script initializes/updates their names, tests token refresh and ownership, and uploads/removes test images. Request bodies/tokens are not printed. The script verifies anonymous rejection, cross-profile/cross-business writes, forbidden experience assignment, own uploads, unrelated private-file access and closed future buckets. It does not test new registration, actual email delivery, app restarts, native callbacks or UI account caching; follow the [current evidence matrix](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/integration-verification.md) for those. Real registration must be observed in Flutter with a fresh permitted inbox; a placeholder signup address or an enumeration-safe response is not evidence of delivered verification.
 
 ## What is needed to unblock live acceptance
 

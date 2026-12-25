@@ -114,9 +114,11 @@ def open_bakery(baker, capacity):
         'variants': [{'id': ids['size'], 'label': '2 lb', 'units': 907, 'price_paisa': 300000, 'active': True}],
         'options': [option('flavour', 'flavour', 'Belgian', 0), option('finish', 'finish', 'Buttercream', 50000), option('extra', 'extra', 'Topper', 30000)]}],
         zones=[{'id': ids['zone'], 'name': 'Gulberg', 'fee_paisa': 30000, 'active': True}])
+    check(baker.ok('baker_today', business_id=baker.bid)['active'] is False, 'An unfinished bakery is reported as not open')
     baker.ok('activate_business', business_id=baker.bid, revision=revision)
     settings = baker.ok('owner_availability', business_id=baker.bid)
     baker.ok('save_availability', business_id=baker.bid, revision=settings['revision'], timezone=TIMEZONE, lead_days=2, capacity=capacity)
+    check(baker.ok('baker_today', business_id=baker.bid)['active'] is True, 'An activated bakery is reported as open')
     baker.today = dt.date.fromisoformat(baker.ok('owner_availability', business_id=baker.bid)['today'])
 
 

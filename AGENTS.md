@@ -1,6 +1,8 @@
 # Agent instructions
 
-This repository is the new native Flutter app. The sibling Lovable web checkout is a design reference; preserve it. Do not embed it in a WebView or put mobile code in its source tree.
+This repository is the new native Flutter app. It was imported from `03-SF/bakequote-order-studio` at commit `a6fdd79`; that repository and its Lovable web demo are a design reference, so preserve them. Do not embed the demo in a WebView.
+
+Work follows `docs/phases.md`, one phase at a time with owner approval between phases. "Phase" numbers elsewhere in this file and in the older docs mean the old project's numbering.
 
 ## Structure
 
@@ -20,9 +22,9 @@ No service-role keys or privileged secrets in clients, fixtures or commits. Add 
 
 ## Verification and scope
 
-Run `dart format --output=none --set-exit-if-changed lib test`, `flutter analyze`, `flutter test` and an Android debug build for relevant changes. Record actual results and blockers in `docs/project-status.md`; distinguish iOS checks. Do not claim device acceptance from widget tests. Test version agreement and capacity races at the database boundary when implemented. Keep English layouts accessible at narrow widths and large text sizes.
+Run `dart format --output=none --set-exit-if-changed lib test test_live`, `flutter analyze`, `flutter test` and an Android debug build for relevant changes. Record actual results and blockers in `docs/project-status.md`; distinguish iOS checks. Do not claim device acceptance from widget tests. Test version agreement and capacity races at the database boundary when implemented. Keep English layouts accessible at narrow widths and large text sizes.
 
-Current authorization (2026-10-29): use the approved production lifecycle Confirmed → Baking → Ready → Delivered, and prioritize Phase 5–6 core workflow acceptance. Existing Decorating records remain readable, consume capacity and may advance to Ready; no new transitions into Decorating. BakeQuote is English-only; offline functionality is excluded. Preserve normal error recovery, session/draft persistence and safe duplicate prevention. Native APK installation/device acceptance remains deferred: do not retry emulator installation without new authorization. Follow `docs/architecture.md`, `docs/non-functional-requirements.md` and `docs/phase-completion-matrix.md`. Fourteen migrations are deployed to development. Billing provider integration, encrypted backup/restore and deletion worker remain incomplete. Deletion and conversation uploads stay unavailable pending safe completion. Do not claim hosted/device acceptance or remote backup.
+Current authorization (2026-10-29): use the approved production lifecycle Confirmed → Baking → Ready → Delivered, and prioritize Phase 5–6 core workflow acceptance. Existing Decorating records remain readable, consume capacity and may advance to Ready; no new transitions into Decorating. BakeQuote is English-only; offline functionality is excluded. Preserve normal error recovery, session/draft persistence and safe duplicate prevention. Native APK installation/device acceptance remains deferred: do not retry emulator installation without new authorization. Follow `docs/requirements.md`, `docs/architecture.md` and `docs/non-functional-requirements.md`. There are 17 migrations here; the old project recorded 14 as deployed to hosted development, and `20261225000100` has only been applied to throwaway local databases. Billing provider integration, encrypted backup/restore and deletion worker remain incomplete. Deletion and conversation uploads stay unavailable pending safe completion. Do not claim hosted/device acceptance or remote backup.
 
 ## Phase 2 access boundaries
 
@@ -30,4 +32,4 @@ Explicit APP_MODE selects preview or live at startup. Preview never initializes 
 
 Apply only versioned Supabase migrations. Keep profile/identity/ownership fields under column grants plus RLS. Privileged functions must validate auth.uid(), use a fixed empty search_path and revoke default PUBLIC EXECUTE. Initial experience is not an admin entitlement; dual-role behavior remains an owner decision. Order references now require owned draft registration/order participation under migration 007. Conversation uploads remain denied until real conversation membership exists. Never make private policies permissive just for UI tests.
 
-Report fake/HTTP-mocked Flutter tests separately from pgTAP and real Auth/PostgREST/Storage verification. SQL parsing is syntax validation only. Do not call live integration complete while real email, permissions and native restart/callback tests are blocked. Do not publish or imply remote backup; no GitHub remote is configured.
+Report fake/HTTP-mocked Flutter tests separately from pgTAP and real Auth/PostgREST/Storage verification. SQL parsing is syntax validation only. Do not call live integration complete while real email, permissions and native restart/callback tests are blocked. The code is on GitHub, but do not imply that user data is backed up.

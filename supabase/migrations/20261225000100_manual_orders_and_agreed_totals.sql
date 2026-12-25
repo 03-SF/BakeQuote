@@ -105,7 +105,7 @@ BEGIN
   IF b.id IS NULL THEN RAISE EXCEPTION 'Access denied' USING ERRCODE='42501'; END IF;
   SELECT * INTO s FROM public.availability_settings WHERE business_id=b.id;
   IF s.business_id IS NULL THEN
-    RETURN jsonb_build_object('configured',false,'orders','[]'::jsonb,'pending',0);
+    RETURN jsonb_build_object('configured',false,'active',b.onboarding_complete,'orders','[]'::jsonb,'pending',0);
   END IF;
   day := coalesce(p_date,(now() AT TIME ZONE s.timezone)::date);
   SELECT coalesce(jsonb_agg(to_jsonb(r) ORDER BY r.due_at NULLS LAST, r.id),'[]'::jsonb)
@@ -116,7 +116,7 @@ BEGIN
   SELECT count(*)::integer INTO pending_count FROM public.order_requests r
     WHERE r.business_id=b.id AND r.status='pending';
   RETURN jsonb_build_object(
-    'configured',true,'timezone',s.timezone,'date',day,
+    'configured',true,'active',b.onboarding_complete,'timezone',s.timezone,'date',day,
     'orders',due,'pending',pending_count
   );
 END $$;

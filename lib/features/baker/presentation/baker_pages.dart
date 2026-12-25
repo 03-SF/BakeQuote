@@ -505,7 +505,7 @@ class _BakerEditorState extends ConsumerState<BakerEditor> {
                 currency: true,
               ),
               const Text(
-                'The minimum excludes delivery. A zone is selected explicitly; automatic geographic matching belongs to a later customer workflow.',
+                'The minimum excludes delivery. Customers choose their delivery zone themselves.',
               ),
               for (final z in w.zones) ...[
                 const Divider(),
@@ -597,7 +597,7 @@ class _BakerEditorState extends ConsumerState<BakerEditor> {
                 ],
               ),
               const Text(
-                'Draft codes are not discoverable. Activation publishes only approved business fields; customer lookup is Phase 4.',
+                'Draft codes are not discoverable. Activation publishes only approved business fields. Customers then open your bakery with this code.',
               ),
               if (!w.active)
                 FilledButton(
@@ -862,7 +862,7 @@ class _ProductEditorState extends State<ProductEditor> {
               onChanged: (v) => setState(() => p['active'] = v),
             ),
             const Text(
-              'Deactivate to preserve references. Existing orders will use immutable snapshots when ordering is introduced.',
+              'Turn a product off instead of deleting it. Existing orders keep their details.',
             ),
             const SizedBox(height: 20),
             Text(
@@ -902,7 +902,7 @@ class _ProductEditorState extends State<ProductEditor> {
                 child: Text('Add $kind'),
               ),
             const Text(
-              'Select at most one flavour and finish; extras are optional one-per-cake/pack additions. Custom designs are manually quoted in Phase 6; no automatic design fee is invented.',
+              'Select at most one flavour and finish; extras are optional one-per-cake/pack additions. You price custom designs yourself when you send the quote.',
             ),
             if (error.isNotEmpty) Text(error),
             const SizedBox(height: 20),

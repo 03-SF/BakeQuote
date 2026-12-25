@@ -8,7 +8,7 @@ Current deployment: the seven prior migration versions match the linked
 development project (2026-10-29). The Phase 5 progression migration is local
 and parsed but not yet deployed. Limited live checks pass; full
 cross-account acceptance remains blocked by dedicated baker credentials. See
-[current evidence](integration-verification.md).
+[current evidence](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/integration-verification.md).
 
 Phase 6 operations are defined in the local
 `20261029000300_baker_operations.sql` migration. It keeps contacts, notes and
@@ -95,7 +95,7 @@ Authenticated roles may execute the owner/participant-checked public RPCs; anony
 
 Private `order-references` is now membership-enabled only through registered `<customer>/<draft>/<UUID>.(jpg|png|webp)` paths. Existing 5 MiB/type bucket limits remain; max three registered nonretired images is a proposed default. No UPDATE policy exists. Read permits draft owner or submitted order participants; insert requires owned unsubmitted nonretired registration. Delete checks submission membership under the draft lock. Tombstoning uncertain registration prevents delayed retries reviving abandoned paths. Client cleanup reconciles server status and cannot delete successful attachments. Signed URLs expire after 300 seconds; they remain bearer links until expiry, so never log/share them. Conversation attachments remain restrictive-denied.
 
-Frozen request snapshots expose exact pickup address only to participants, not through public discovery; owner IDs/private business contact fields are omitted. Submitted objects and snapshots have no Phase 5 deletion/retention API. Cleanup is best effort for abandoned objects; a lost local queue needs a future authorized server cleanup policy. File signature validation is client-side plus Storage declared MIME/size enforcement, not server malware scanning. See [full contract](phase-5-handoff.md).
+Frozen request snapshots expose exact pickup address only to participants, not through public discovery; owner IDs/private business contact fields are omitted. Submitted objects and snapshots have no Phase 5 deletion/retention API. Cleanup is best effort for abandoned objects; a lost local queue needs a future authorized server cleanup policy. File signature validation is client-side plus Storage declared MIME/size enforcement, not server malware scanning. See [full contract](https://github.com/03-SF/bakequote-order-studio/blob/a6fdd794288effff028f2e838175e98dfa824bbb/docs/phase-5-handoff.md).
 
 ## Identity migration: 20261026000100_identity.sql
 

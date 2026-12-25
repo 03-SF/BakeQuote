@@ -1,0 +1,55 @@
+# Project status
+
+Updated 2026-12-25. Phases are defined in [phases.md](phases.md).
+
+## Phase 1: Move and prove the existing app
+
+The order journey works between three accounts (one customer, two bakers) on a **local test backend**. The hosted Supabase project has not been touched.
+
+### Faults found and fixed
+
+| Fault | Effect |
+|---|---|
+| Manual orders lacked fields the app expected | One manual order stopped the baker's whole order list, and that order's page, from loading |
+| Manual orders could not be cancelled | A cancelled walk-in kept its slot for that day |
+| Advances were limited by the first estimate | A baker could not record an advance above the estimate even when the agreed price was higher |
+| Day view showed the first estimate | The baker saw the wrong price for a quoted order |
+| Day view listed declined and withdrawn requests | They looked like work to do |
+| Bakery setup opened only from the Messages tab | A new baker had no visible way to start |
+| Screens mentioned old internal phases | Text such as "arrive in later phases" was shown to users |
+
+The first five are fixed partly or wholly in migration `20261225000100_manual_orders_and_agreed_totals.sql`.
+
+### Test results (2026-12-25, Linux)
+
+| Check | Result |
+|---|---|
+| `flutter test` (simulated data) | 81 passed |
+| `flutter analyze`, `dart format` | Clean |
+| Modeled SQL | 160 passed |
+| Database permissions (pgTAP) | 42 passed |
+| Backend configuration checks | 16 passed |
+| Full journey over the real API, three accounts | 80 passed |
+| App data layer against the same backend | 5 passed |
+
+The journey covers sign-up with email verification, request to Delivered, withdraw, decline, reschedule, cancel, manual orders, chat, reporting, blocking, privacy between bakers, and five races for a last slot.
+
+### Checked by hand in the web build (Chromium)
+
+- Registering, opening the emailed link, choosing customer or baker, and resetting a password.
+- Setting up and activating a bakery, and setting availability.
+- Requesting a cake with a photo, quoting PKR 5,800, agreeing, confirming, and moving it to Delivered.
+- Adding, opening and cancelling a manual order.
+
+One test product was corrected directly in the test database after the browser automation typed into the wrong fields.
+
+### Not checked
+
+- The app on a real Android or iOS phone, including opening email links there. iOS has not been built.
+- Withdraw, decline, reschedule and chat through the screens. They are covered only through the API.
+- The hosted Supabase project, and real email delivery.
+- Whether the owner's computer has newer work than commit `a6fdd79`, which this repository was imported from.
+
+### Before using the hosted project
+
+Migration `20261225000100` must be applied there. Without it, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.

@@ -1,0 +1,68 @@
+name: Tests
+
+on: push
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: App tests and Android build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install Flutter 3.41.1
+        run: |
+          git clone --depth 1 --branch 3.41.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get --enforce-lockfile
+      - run: dart format --output=none --set-exit-if-changed lib test test_live
+      - run: flutter analyze
+      - run: flutter test
+      - run: flutter build apk --debug --dart-define-from-file=config/preview.json
+
+  database:
+    name: Database tests and full order journey
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE: npx --yes supabase@2.122.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Flutter 3.41.1
+        run: |
+          git clone --depth 1 --branch 3.41.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - name: Modeled SQL checks
+        run: |
+          npm ci --prefix scripts/sql-test
+          node scripts/sql-test/verify.mjs
+      - name: Backend configuration checks
+        run: python3 -m unittest discover -s scripts -p test_backend_setup.py
+      - name: Start a throwaway local Supabase
+        run: $SUPABASE start -x studio,imgproxy,edge-runtime,logflare,vector,supavisor,postgres-meta
+      - name: Database permission tests
+        run: $SUPABASE test db
+      - name: Point the app at the local Supabase
+        run: |
+          key=$($SUPABASE status -o env | sed -n 's/^PUBLISHABLE_KEY="\(.*\)"$/\1/p')
+          test -n "$key"
+          jq -n --arg key "$key" '{APP_MODE:"live",SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_PUBLISHABLE_KEY:$key,AUTH_CALLBACK_BASE:"http://localhost:7357/auth"}' > config/local.json
+      - name: Full order journey with three accounts
+        run: python3 scripts/verify_journey.py --accounts-file "$RUNNER_TEMP/accounts.json"
+      - name: The app's own data layer against the same backend
+        run: |
+          flutter pub get --enforce-lockfile
+          BQ_ACCOUNTS="$RUNNER_TEMP/accounts.json" flutter test test_live

@@ -4,10 +4,15 @@ class BakerDay {
     required this.timezone,
     required this.pending,
     required this.orders,
+    this.active = true,
   });
   final String date, timezone;
+  final bool active;
   final int pending;
   final List<BakerOrderSummary> orders;
+
+  /// Customers can order once the bakery is active and its availability is set.
+  bool get acceptsOrders => active && timezone.isNotEmpty;
 }
 
 class BakerOrderSummary {
