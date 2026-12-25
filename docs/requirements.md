@@ -101,7 +101,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | OPS-2 | Add a manual order for a phone or walk-in customer | Must | Written |
 | OPS-3 | Keep private notes on an order | Must | Written |
 | OPS-4 | Record advances and see the remaining balance | Must | Partial |
-| OPS-5 | Search and filter orders by status, date and customer | Must | Partial (Active/Past only) |
+| OPS-5 | Search and filter orders by status, date and customer | Must | Partial (Active/Past only, unsorted) |
 | OPS-6 | Keep, view and edit private customer contacts | Should | Partial (save only) |
 
 ### M8. Messages and notifications
@@ -112,7 +112,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | MSG-2 | Messages tab listing conversations with unread counts | Must | Missing |
 | MSG-3 | New messages appear without a manual refresh | Should | Missing |
 | MSG-4 | Share images in chat | Should | Partial (uploads blocked) |
-| MSG-5 | In-app notifications list | Must | Partial (inside an order only) |
+| MSG-5 | In-app notifications list | Must | Partial (chat messages only, shown inside an order) |
 | MSG-6 | Push notifications for requests, quotes, status changes and messages | Must | Missing |
 
 ### M9. Reviews and safety
@@ -154,18 +154,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 
 ## 5. Build order
 
-Each step depends on the ones before it.
-
-| Step | Modules | Done when |
-|---|---|---|
-| 1 | M1 Accounts | A customer and two bakers can sign up, and cannot see each other's data |
-| 2 | M2 Catalog, M3 Availability | A baker can publish a bakery with a menu and open dates |
-| 3 | M4 Finding a bakery, M5 Requests | A customer can open that bakery and submit a request |
-| 4 | M6 Quotes and progress | One order goes from request to Delivered between real accounts |
-| 5 | M7 Baker operations | A baker can run a day's work, including manual orders |
-| 6 | M8 Messages, M9 Safety | Both sides are notified, can chat, and can report a problem |
-| 7 | Release | Account deletion, backups, real-device tests and store setup are complete |
-| 8 | M10 Billing | After launch, once plans and prices are decided |
+The remaining work is split into approval-gated phases in [phases.md](phases.md).
 
 ## 6. Open decisions
 
