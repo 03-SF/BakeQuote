@@ -21,6 +21,12 @@ String longDate(String iso) {
   return '${_days[day.weekday - 1]} ${day.day} ${_months[day.month - 1]} ${day.year}';
 }
 
+/// A server time in the reader's own timezone, such as `Fri 25 Dec, 3:05 PM`.
+String momentLabel(String iso) {
+  final at = DateTime.parse(iso).toLocal();
+  return '${_days[at.weekday - 1]} ${at.day} ${_months[at.month - 1]}, ${clockTime('${at.hour}:${at.minute.toString().padLeft(2, '0')}')}';
+}
+
 /// `15:00` becomes `3:00 PM`.
 String clockTime(String time) {
   final parts = time.split(':');

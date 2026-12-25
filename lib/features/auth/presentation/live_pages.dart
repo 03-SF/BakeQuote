@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/l10n/app_strings.dart';
-import '../../../shared/widgets/controls.dart';
 import '../application/auth_controller.dart';
 import '../domain/auth_models.dart';
 import 'auth_pages.dart';
@@ -14,6 +13,7 @@ import '../../baker/data/baker_operations_repository.dart';
 import '../../requests/domain/request.dart';
 import '../../requests/requests.dart';
 import '../../baker/presentation/baker_operations_page.dart';
+import '../../communication/presentation/messages_page.dart';
 import '../../billing/presentation/account_lifecycle_panel.dart';
 
 final accountImageProvider = FutureProvider.autoDispose.family<String, bool>((
@@ -38,7 +38,7 @@ class LivePage extends ConsumerWidget {
   final String? initialCode;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(authControllerProvider), s = AppStrings.of(context);
+    final state = ref.watch(authControllerProvider);
     final profile = state.profile;
     if (profile == null) {
       return const Center(child: CircularProgressIndicator());
@@ -104,37 +104,7 @@ class LivePage extends ConsumerWidget {
     if (view == 'today' && profile.businessId != null) {
       return const BakerTodayPage();
     }
-    return ListView(
-      padding: const EdgeInsets.all(24),
-      children: [
-        Text(
-          s.t(view[0].toUpperCase() + view.substring(1)),
-          style: Theme.of(context).textTheme.headlineLarge,
-        ),
-        const SizedBox(height: 24),
-        SectionCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                profile.name,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              const SizedBox(height: 8),
-              Text(state.identity!.email, textDirection: TextDirection.ltr),
-              if (profile.businessName != null) ...[
-                const SizedBox(height: 12),
-                Text(profile.businessName!),
-              ],
-              const SizedBox(height: 16),
-              Text(
-                s.t('Open an order from Orders to read and send its messages.'),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
+    return const MessagesPage();
   }
 }
 

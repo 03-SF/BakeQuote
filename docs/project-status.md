@@ -2,6 +2,25 @@
 
 Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 
+## Phase 4: Messages
+
+Finished on the **local test backend**.
+
+- The Messages tab lists conversations, newest first, with unread counts. The navigation bar shows the total.
+- New messages and photos appear without a refresh. A third account can open neither.
+- Faults fixed: a retried message could be sent twice; a block hid the whole conversation; closed orders hid their messages; only the newest 50 messages could be read.
+
+| Check (2026-12-26, Linux) | Result |
+|---|---|
+| `flutter test` (simulated data) | 103 passed |
+| Modeled SQL | 167 passed |
+| Database permissions (pgTAP) | 42 passed |
+| Full journey over the real API | 137 passed |
+| App data layer, including live delivery to three listeners | 7 passed |
+| Two people chatting with a photo in two browsers | Passed |
+
+The live connection was not tested on a phone or a mobile network.
+
 ## Phase 3: Baker workspace
 
 Finished on the **local test backend**.
@@ -114,4 +133,4 @@ One test product was corrected directly in the test database after the browser a
 
 ### Before using the hosted project
 
-Migrations `20261225000100`, `20261226000100` and `20261227000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.
+Migrations `20261225000100`, `20261226000100`, `20261227000100` and `20261228000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.

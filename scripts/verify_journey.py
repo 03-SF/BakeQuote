@@ -386,17 +386,94 @@ def find_orders(sara, ayesha, bilal):
     check(any(o['due_time'] == '15:00' for o in dated), 'The day view gives the due time in bakery time')
 
 
+def send(actor, oid, body='', photos=(), message=None):
+    return actor.rpc('send_order_message', order_id=oid, client_message_id=message or str(uuid.uuid4()), body=body, attachment_paths=list(photos))
+
+
+def photo(actor, oid):
+    """Uploads a chat photo exactly as the app does and returns its path."""
+    path = actor.ok('new_message_upload', order_id=oid, extension='png')
+    status, error = actor.call('POST', '/storage/v1/object/conversation-attachments/' + path, PNG, 'image/png')
+    if status not in (200, 201):
+        raise AssertionError(f'photo upload failed: {status} {error}')
+    return path
+
+
+def can_open(actor, path):
+    direct = actor.call('GET', '/storage/v1/object/authenticated/conversation-attachments/' + path)[0]
+    signed = actor.call('POST', '/storage/v1/object/sign/conversation-attachments/' + path, {'expiresIn': 60})[0]
+    if (direct == 200) != (signed == 200):
+        raise AssertionError(f'download and link disagree: {direct} {signed}')
+    return direct == 200
+
+
+def talk(actor):
+    """The caller's conversations by order."""
+    return {c['order_id']: c for c in actor.ok('list_conversations')}
+
+
 def chat(sara, ayesha, bilal, oid):
-    print('\n== Chat, report and block')
-    message = dict(order_id=oid, client_message_id=str(uuid.uuid4()), body='Is it ready?')
-    first = sara.ok('send_order_message', **message)
-    check(sara.ok('send_order_message', **message)['id'] == first['id'], 'Resending a message does not duplicate it')
+    print('\n== Chat')
+    bucket = '/storage/v1/object/conversation-attachments/'
+    details = sara.ok('conversation_details', order_id=oid)
+    check(details['other_name'] == "Ayesha's Bakery" and details['can_send'] and oid not in talk(sara), 'A conversation can start from an order without messages')
+    first_id = str(uuid.uuid4())
+    first = send(sara, oid, 'Is it ready?', message=first_id)[1]
+    check(send(sara, oid, 'Is it ready?', message=first_id)[1]['id'] == first['id'], 'Resending a message does not duplicate it')
+    check(send(sara, oid, 'Something else', message=first_id)[1] == {'code': '23505'}, 'A message number cannot be reused for other text')
     check(len(ayesha.rows('order_messages', 'order_id=eq.' + oid)) == 1 and bilal.rows('order_messages') == [], 'Only the two participants see the chat')
     check(len(ayesha.rows('notifications')) == 1, 'The baker is notified of the message')
+    send(sara, oid, 'Please add candles')
+    row = talk(ayesha)[oid]
+    check((row['other_name'], row['last_body'], row['last_mine'], row['unread']) == ('Sara', 'Please add candles', False, 2)
+          and ayesha.ok('unread_counts')['messages'] == 2 and talk(sara)[oid]['unread'] == 0, 'The baker sees one conversation with 2 unread messages', row)
+    ayesha.ok('mark_order_messages_read', order_id=oid, sequence=first['sequence'])
+    check(talk(ayesha)[oid]['unread'] == 1, 'Reading up to a message leaves later ones unread')
+    ayesha.ok('mark_order_messages_read', order_id=oid, sequence=2 ** 53)
+    send(sara, oid, 'And a knife')
+    check(ayesha.ok('unread_counts')['messages'] == 1, 'A message that arrives after reading is unread')
+    other = request_order(sara, ayesha, day(ayesha, 15))
+    send(ayesha, other, 'Which flavour?')
+    check(list(talk(sara))[:2] == [other, oid] and sara.ok('unread_counts')['messages'] == 1, 'The conversation with the newest message comes first')
+    check(bilal.ok('list_conversations') == [] and bilal.ok('unread_counts')['messages'] == 0
+          and bilal.rpc('conversation_details', order_id=oid)[1] == {'code': '42501'}
+          and bilal.rpc('mark_order_messages_read', order_id=oid, sequence=1)[1] == {'code': '42501'}, 'Another baker sees no conversation, count or details')
+
+    print('\n== Chat photos')
+    path = photo(sara, oid)
+    check(can_open(sara, path) and not can_open(ayesha, path), 'A photo is private to its sender until the message is sent')
+    check(send(ayesha, oid, 'Mine now', [path])[1] == {'code': '22023'}, 'Nobody can send someone else\'s photo')
+    check(send(sara, other, 'Wrong order', [path])[1] == {'code': '22023'}, 'A photo cannot be sent in another conversation')
+    status, sent = send(sara, oid, '', [path])
+    check(status == 200 and talk(ayesha)[oid]['last_photos'] == 1, 'A photo is sent without text', sent)
+    check(can_open(sara, path) and can_open(ayesha, path) and not can_open(bilal, path), 'Both participants open the photo, a third account cannot')
+    check(sara.call('DELETE', bucket[:-1], {'prefixes': [path]})[1] == [] and can_open(ayesha, path), 'A sent photo cannot be deleted')
+    check(send(sara, oid, 'Again', [path])[1] == {'code': '22023'}, 'A photo belongs to one message')
+    check(bilal.rpc('new_message_upload', order_id=oid, extension='png')[1] == {'code': '42501'}, 'A third account cannot upload into the conversation')
+    guess = f'{oid}/{uuid.uuid4()}.png'
+    check(bilal.call('POST', bucket + guess, PNG, 'image/png')[0] != 200 and sara.call('POST', bucket + guess, PNG, 'image/png')[0] != 200, 'Files the server did not name are refused')
+    reserved = ayesha.ok('new_message_upload', order_id=oid, extension='png')
+    check(sara.call('POST', bucket + reserved, PNG, 'image/png')[0] != 200, 'Nobody can upload to someone else\'s reserved name')
+    check(send(ayesha, oid, 'No file', [reserved])[1] == {'code': '22023'}, 'A message needs the uploaded file')
+    unsent = photo(sara, oid)
+    removed = sara.call('DELETE', bucket[:-1], {'prefixes': [unsent]})[1]
+    sara.ok('discard_message_upload', path=unsent)
+    check(len(removed) == 1 and not can_open(sara, unsent), 'An unsent photo can be removed')
+
+    print('\n== Report and block')
     check(bilal.rpc('report_order', order_id=oid, category='spam', body='x')[0] != 200, 'A stranger cannot report the order')
     check(sara.rpc('report_order', order_id=oid, category='other', body='Late')[0] == 200, 'A participant can report the order')
+    closed = request_order(sara, ayesha, day(ayesha, 15))
+    send(sara, closed, 'Before withdrawing')
+    move(sara, closed, 'withdrawn')
+    check(send(sara, closed, 'After')[1] == {'code': '23514'} and closed in talk(ayesha), 'A closed order keeps its messages but takes no new ones')
+    held = photo(ayesha, oid)
     sara.ok('block_order_participant', order_id=oid)
-    check(ayesha.rpc('send_order_message', order_id=oid, client_message_id=str(uuid.uuid4()), body='hi')[0] != 200, 'A blocked person cannot send messages')
+    check([send(a, oid, 'hi')[1] for a in (ayesha, sara)] == [{'code': '42501'}] * 2 and ayesha.rpc('new_message_upload', order_id=oid, extension='png')[1] == {'code': '42501'},
+          'After a block neither person can send messages or photos')
+    check(send(ayesha, oid, '', [held])[1] == {'code': '42501'} and can_open(ayesha, path) and len(ayesha.rows('order_messages', 'order_id=eq.' + oid)) == 4, 'Earlier messages stay readable')
+    seen = {a.uid: a.ok('conversation_details', order_id=oid) for a in (sara, ayesha)}
+    check(seen[sara.uid]['blocked_by_me'] and not seen[ayesha.uid]['blocked_by_me'] and not seen[ayesha.uid]['can_send'], 'Only the person who blocked is told so')
 
 
 def run(config, accounts_file):
@@ -419,9 +496,11 @@ def run(config, accounts_file):
     kept = manual(sara, ayesha, bilal)
     find_orders(sara, ayesha, bilal)
     chat(sara, ayesha, bilal, oid)
+    # Sara has blocked Ayesha, so the app tests chat with Bilal.
+    open_chat = request_order(sara, bilal, day(bilal, 16))
     if accounts_file:
         with open(accounts_file, 'w', encoding='utf-8') as out:
-            json.dump({'order': oid, 'manual': kept, **{n: {'email': a.email, 'password': a.password, 'id': a.uid, 'business': getattr(a, 'bid', None), 'code': getattr(a, 'code', None)}
+            json.dump({'order': oid, 'chat': open_chat, 'manual': kept, **{n: {'email': a.email, 'password': a.password, 'id': a.uid, 'business': getattr(a, 'bid', None), 'code': getattr(a, 'code', None)}
                        for n, a in (('customer', sara), ('baker', ayesha), ('other', bilal))}}, out)
 
 

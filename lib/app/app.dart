@@ -11,6 +11,8 @@ import '../features/auth/presentation/auth_pages.dart';
 import '../features/auth/presentation/live_pages.dart';
 import '../features/baker/presentation/baker_pages.dart';
 import '../features/baker/presentation/contacts_page.dart';
+import '../features/communication/application/live_updates.dart';
+import '../features/communication/presentation/chat_page.dart';
 import '../features/discovery/domain/discovery.dart';
 import '../features/requests/requests.dart';
 import '../features/availability/application/availability_controller.dart';
@@ -70,12 +72,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ),
       if (!preview)
-        for (final role in ['customer', 'baker'])
+        for (final role in ['customer', 'baker']) ...[
+          GoRoute(
+            path: '/live/$role/messages/:id',
+            builder: (context, state) => ChatPage(state.pathParameters['id']!),
+          ),
           GoRoute(
             path: '/live/$role/requests/:id',
             builder: (context, state) =>
                 RequestDetailsPage(state.pathParameters['id']!),
           ),
+        ],
       if (!preview)
         GoRoute(
           path: '/live/baker/contacts',
@@ -120,19 +127,25 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
       for (final role in ['customer', 'baker'])
         ShellRoute(
-          builder: (context, state, child) => PreviewShell(
-            role: role,
-            path: state.uri.path.replaceFirst('/live', ''),
-            routePrefix: preview ? '' : '/live',
-            onExit: preview
-                ? null
-                : () {
-                    if (!ref.read(authControllerProvider).busy) {
-                      ref.read(authControllerProvider.notifier).logout();
-                    }
-                  },
-            exitLabel: preview ? null : 'Log out',
-            child: child,
+          builder: (context, state, child) => Consumer(
+            builder: (context, ref, _) => PreviewShell(
+              role: role,
+              badges: {
+                if (!preview)
+                  'messages': ref.watch(unreadProvider).value?.messages ?? 0,
+              },
+              path: state.uri.path.replaceFirst('/live', ''),
+              routePrefix: preview ? '' : '/live',
+              onExit: preview
+                  ? null
+                  : () {
+                      if (!ref.read(authControllerProvider).busy) {
+                        ref.read(authControllerProvider.notifier).logout();
+                      }
+                    },
+              exitLabel: preview ? null : 'Log out',
+              child: child,
+            ),
           ),
           routes: [
             for (final view
@@ -187,6 +200,7 @@ class BakeQuoteApp extends ConsumerWidget {
   const BakeQuoteApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(liveUpdatesProvider);
     return MaterialApp.router(
       title: 'BakeQuote',
       debugShowCheckedModeBanner: false,

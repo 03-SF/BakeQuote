@@ -1,5 +1,12 @@
 # Decisions and open questions
 
+## Phase 4: messages (2026-12-26)
+
+63. A message can have up to three photos and needs no text. Photos are shrunk to at most 2048 pixels before sending, because phone photos are often larger than the 5 MB limit.
+64. A photo is private to its sender until the message is sent, then visible to the two people in the order. A sent photo or message cannot be changed or deleted.
+65. After a block, or once an order is declined, withdrawn or cancelled, both people can still read the conversation but nobody can send. Before, a block also hid the earlier messages.
+66. Live messages use Supabase Realtime. If the live connection is down, the app checks every 30 seconds and when it is reopened.
+
 ## Phase 3: baker workspace (2026-12-26)
 
 The owner approved Phases 3-7 together and asked for decisions to be made without stopping. Entries 58 onward are those decisions; the owner can change any of them.

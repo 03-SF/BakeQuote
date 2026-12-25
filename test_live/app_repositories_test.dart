@@ -3,20 +3,41 @@
 //
 //   python3 scripts/verify_journey.py --accounts-file build/accounts.json
 //   BQ_ACCOUNTS=build/accounts.json flutter test test_live
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:bakequote_mobile/features/baker/data/baker_operations_repository.dart';
+import 'package:bakequote_mobile/features/communication/application/live_updates.dart';
 import 'package:bakequote_mobile/features/communication/data/communication_repository.dart';
 import 'package:bakequote_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:bakequote_mobile/features/orders/data/order_repository.dart';
 import 'package:bakequote_mobile/features/orders/domain/order_rules.dart';
 import 'package:bakequote_mobile/features/requests/data/request_repository.dart';
 import 'package:bakequote_mobile/features/requests/domain/request.dart';
+import 'package:bakequote_mobile/core/config/backend_config.dart';
+import 'package:bakequote_mobile/features/auth/application/auth_controller.dart';
+import 'package:bakequote_mobile/features/auth/domain/auth_models.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
+
+/// Stands in for the sign-in screens: this test signs in with the client.
+class SignedIn extends AuthController {
+  SignedIn(this.client);
+  final SupabaseClient client;
+  @override
+  AuthViewState build() => AuthViewState(
+    phase: AuthPhase.signedIn,
+    identity: Identity(client.auth.currentUser!.id, 'x', verified: true),
+  );
+}
 
 void main() {
+  // The live connection also watches the app returning to the foreground.
+  TestWidgetsFlutterBinding.ensureInitialized();
+  HttpOverrides.global = null;
+
   final accounts =
       jsonDecode(File(Platform.environment['BQ_ACCOUNTS']!).readAsStringSync())
           as Map<String, dynamic>;
@@ -151,6 +172,85 @@ void main() {
     );
     final chat = CommunicationRepository(client, user);
     expect(await chat.notifications(), isNotEmpty);
+  });
+
+  test('two accounts chat live and a third hears nothing', () async {
+    final order = accounts['chat'] as String;
+    // Bilal's order; Ayesha is the stranger here.
+    final [customer, baker, other] = [
+      for (final who in ['customer', 'other', 'baker']) await signIn(who),
+    ];
+    CommunicationRepository chat(SupabaseClient client) =>
+        CommunicationRepository(client, client.auth.currentUser!.id);
+    final heard = <String, List<String>>{};
+    Future<ProviderContainer> listen(String who, SupabaseClient client) async {
+      final joined = Completer<void>();
+      final container = ProviderContainer(
+        overrides: [
+          backendConfigProvider.overrideWithValue(
+            BackendConfig(
+              mode: 'live',
+              url: config['SUPABASE_URL'],
+              publishableKey: config['SUPABASE_PUBLISHABLE_KEY'],
+            ),
+          ),
+          supabaseClientProvider.overrideWithValue(client),
+          authControllerProvider.overrideWith(() => SignedIn(client)),
+        ],
+      );
+      addTearDown(container.dispose);
+      heard[who] = [];
+      container
+        ..listen(liveChangesProvider, (_, change) {
+          if (change.orderId == null) {
+            if (!joined.isCompleted) joined.complete();
+          } else {
+            heard[who]!.add(change.orderId!);
+          }
+        })
+        ..listen(liveUpdatesProvider, (_, _) {})
+        ..listen(chatProvider(order), (_, _) {}, onError: (_, _) {});
+      await joined.future.timeout(const Duration(seconds: 15));
+      return container;
+    }
+
+    final containers = [
+      await listen('customer', customer),
+      await listen('baker', baker),
+      await listen('other', other),
+    ];
+    final repository = chat(customer);
+    final photo = await repository.uploadPhoto(
+      order,
+      base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+      ),
+    );
+    final id = repository.newMessageId();
+    for (var retry = 0; retry < 2; retry++) {
+      await repository.send(
+        order,
+        messageId: id,
+        body: 'Live hello',
+        photos: [photo],
+      );
+    }
+    for (var i = 0; i < 50 && heard['baker']!.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(heard, {
+      'customer': [order],
+      'baker': [order],
+      'other': <String>[],
+    });
+    final shown = containers[1].read(chatProvider(order)).requireValue.messages;
+    expect(shown.last.body, 'Live hello');
+    expect(shown.last.photos, [photo]);
+    expect(await chat(baker).photoUrl(photo), startsWith('http'));
+    await expectLater(chat(other).photoUrl(photo), throwsA(anything));
+    expect(await chat(other).messages(order), isEmpty);
+    expect((await chat(baker).conversations()).first.lastText, 'Live hello');
   });
 
   test('quote dates and money received load for an app order', () async {

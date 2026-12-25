@@ -8,6 +8,12 @@ import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/communication.dart';
 
+const messagePageSize = 50, conversationPageSize = 30;
+const _bucket = 'conversation-attachments';
+
+/// Numbers shown as badges in the navigation bar.
+typedef UnreadCounts = ({int messages});
+
 class CommunicationRepository {
   CommunicationRepository(this.client, this.userId);
   final SupabaseClient client;
@@ -35,15 +41,27 @@ class CommunicationRepository {
     }
   }
 
-  Future<List<OrderMessage>> messages(String orderId) async {
+  String newMessageId() => const Uuid().v4();
+
+  /// Messages oldest first: the newest [messagePageSize], or the page before
+  /// the sequence [before], or everything sent after [after].
+  Future<List<OrderMessage>> messages(
+    String orderId, {
+    int? before,
+    int? after,
+  }) async {
     _session();
-    final rows = await client
+    var query = client
         .from('order_messages')
-        .select('id,sender_id,body,sequence,created_at')
-        .eq('order_id', orderId)
-        .order('sequence')
-        .limit(50);
-    return [
+        .select('id,sender_id,body,attachment_paths,sequence,created_at')
+        .eq('order_id', orderId);
+    if (before != null) query = query.lt('sequence', before);
+    if (after != null) query = query.gt('sequence', after);
+    final rows = await query
+        .order('sequence', ascending: after != null)
+        .limit(messagePageSize);
+    _session();
+    return mergeMessages(const [], [
       for (final row in rows)
         OrderMessage(
           id: row['id'],
@@ -51,49 +69,100 @@ class CommunicationRepository {
           body: row['body'],
           sequence: row['sequence'],
           createdAt: row['created_at'],
+          photos: List<String>.from(row['attachment_paths']),
+        ),
+    ]);
+  }
+
+  Future<List<Conversation>> conversations({int? before}) async {
+    final rows = await _rpc('list_conversations', {
+      'p_before': before,
+      'p_limit': conversationPageSize,
+    });
+    return [
+      for (final row in rows)
+        Conversation(
+          orderId: row['order_id'],
+          otherName: row['other_name'] ?? '',
+          product: row['product_name'] ?? '',
+          status: row['status'],
+          lastSequence: row['last_sequence'],
+          lastText: messagePreview(
+            row['last_body'],
+            row['last_photos'],
+            mine: row['last_mine'],
+          ),
+          lastAt: row['last_at'],
+          unread: row['unread'],
         ),
     ];
   }
 
-  Future<String> uploadAttachment(String orderId, Uint8List bytes) async {
-    _session();
+  Future<ConversationDetails> details(String orderId) async {
+    final row = await _rpc('conversation_details', {'p_order_id': orderId});
+    return ConversationDetails(
+      otherName: row['other_name'] ?? '',
+      product: row['product_name'] ?? '',
+      reference: row['reference'],
+      status: row['status'],
+      canSend: row['can_send'],
+      blockedByMe: row['blocked_by_me'],
+      unread: row['unread'],
+    );
+  }
+
+  Future<UnreadCounts> unread() async {
+    final row = await _rpc('unread_counts', const {});
+    return (messages: row['messages'] as int);
+  }
+
+  /// Uploads a photo that [send] can then attach. Returns its private path.
+  Future<String> uploadPhoto(String orderId, Uint8List bytes) async {
     final kind = validateImage(bytes);
-    final path = '$orderId/${const Uuid().v4()}.${kind.extension}';
+    final path = await _rpc('new_message_upload', {
+      'p_order_id': orderId,
+      'p_extension': kind.extension,
+    });
     try {
       await client.storage
-          .from('conversation-attachments')
+          .from(_bucket)
           .uploadBinary(
             path,
             bytes,
             fileOptions: FileOptions(contentType: kind.mime, upsert: false),
           );
-      return path;
     } on StorageException {
-      throw const CommunicationFailure(
-        'Could not upload the image. Check access and try again.',
-      );
+      await discardPhoto(path);
+      throw const CommunicationFailure('Could not upload the photo. Retry.');
     }
+    return path;
   }
 
-  Future<void> removeAttachment(String path) async {
-    _session();
+  /// Best effort: an unsent photo is private to its uploader either way.
+  Future<void> discardPhoto(String path) async {
     try {
-      await client.storage.from('conversation-attachments').remove([path]);
-    } on StorageException {
-      throw const CommunicationFailure('Could not remove the image.');
-    }
+      await client.storage.from(_bucket).remove([path]);
+      await _rpc('discard_message_upload', {'p_path': path});
+    } catch (_) {}
   }
 
+  Future<String> photoUrl(String path) async {
+    _session();
+    return client.storage.from(_bucket).createSignedUrl(path, 300);
+  }
+
+  /// Repeating the call with the same [messageId] never sends it twice.
   Future<void> send(
-    String orderId,
-    String body, {
-    List<String> attachmentPaths = const [],
+    String orderId, {
+    required String messageId,
+    required String body,
+    List<String> photos = const [],
   }) async {
     await _rpc('send_order_message', {
       'p_order_id': orderId,
-      'p_client_message_id': const Uuid().v4(),
+      'p_client_message_id': messageId,
       'p_body': body,
-      'p_attachment_paths': attachmentPaths,
+      'p_attachment_paths': photos,
     });
   }
 
@@ -160,12 +229,11 @@ final communicationRepositoryProvider =
       );
     });
 
-final orderMessagesProvider = FutureProvider.autoDispose
-    .family<List<OrderMessage>, String>(
-      (ref, orderId) async => (await ref.watch(
-        communicationRepositoryProvider.future,
-      )).messages(orderId),
-    );
+final photoUrlProvider = FutureProvider.autoDispose.family<String, String>(
+  (ref, path) async =>
+      (await ref.watch(communicationRepositoryProvider.future)).photoUrl(path),
+  retry: (_, _) => null,
+);
 
 final notificationsProvider =
     FutureProvider.autoDispose<List<OrderNotification>>(

@@ -79,6 +79,7 @@ class PreviewShell extends StatelessWidget {
     this.routePrefix = '',
     this.onExit,
     this.exitLabel,
+    this.badges = const {},
     super.key,
   });
   final String role, path;
@@ -86,6 +87,21 @@ class PreviewShell extends StatelessWidget {
   final String routePrefix;
   final VoidCallback? onExit;
   final String? exitLabel;
+
+  /// Unread numbers by view name.
+  final Map<String, int> badges;
+  Widget _icon(String view) {
+    final count = badges[view] ?? 0;
+    return Badge(
+      isLabelVisible: count > 0,
+      label: Text(
+        count > 99 ? '99+' : '$count',
+        semanticsLabel: '$count unread',
+      ),
+      child: Icon(navIcons[view]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = AppStrings.of(context);
@@ -119,7 +135,7 @@ class PreviewShell extends StatelessWidget {
                     destinations: [
                       for (final v in views)
                         NavigationRailDestination(
-                          icon: Icon(navIcons[v]),
+                          icon: _icon(v),
                           label: Text(s.t(titleFor(v))),
                         ),
                     ],
@@ -144,7 +160,7 @@ class PreviewShell extends StatelessWidget {
                   destinations: [
                     for (final v in views)
                       NavigationDestination(
-                        icon: Icon(navIcons[v]),
+                        icon: _icon(v),
                         label: s.t(titleFor(v)),
                       ),
                   ],

@@ -109,9 +109,9 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | ID | Requirement | Priority | Existing code |
 |---|---|---|---|
 | MSG-1 | Text chat between customer and baker inside an order | Must | Written |
-| MSG-2 | Messages tab listing conversations with unread counts | Must | Missing |
-| MSG-3 | New messages appear without a manual refresh | Should | Missing |
-| MSG-4 | Share images in chat | Should | Partial (uploads blocked) |
+| MSG-2 | Messages tab listing conversations with unread counts | Must | Written |
+| MSG-3 | New messages appear without a manual refresh | Should | Written |
+| MSG-4 | Share images in chat | Should | Written |
 | MSG-5 | In-app notifications list | Must | Partial (chat messages only, shown inside an order) |
 | MSG-6 | Push notifications for requests, quotes, status changes and messages | Must | Missing |
 

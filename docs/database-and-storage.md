@@ -1,5 +1,9 @@
 # Database and storage
 
+## Messages (migration 20261228000100)
+
+`message_uploads` registers each chat photo before upload; the server chooses the file name, and `message_object_access` decides who may read, upload or delete it in the `conversation-attachments` bucket. `send_order_message` attaches only the sender's own unsent photos from the same order. `list_conversations`, `conversation_details` and `unread_counts` feed the Messages tab and badges. `order_messages` is in the `supabase_realtime` publication; its read policy also applies to live listeners.
+
 ## Baker workspace (migration 20261227000100)
 
 `order_requests.service_day` is the service date as text, generated from the snapshot, for sorting and indexes. `list_orders` serves both sides: with a bakery it requires its owner, without one it returns the caller's own requests. It pages by the last order seen, and matches search text literally. `baker_order_days` counts orders per date. `find_baker_contacts`, `save_baker_contact` and `delete_baker_contact` replace `upsert_baker_contact`.

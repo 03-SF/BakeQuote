@@ -13,7 +13,8 @@ import '../../orders/data/order_repository.dart';
 import '../../orders/domain/order_rules.dart';
 import '../../baker/data/baker_operations_repository.dart';
 import '../../baker/domain/baker_operations.dart';
-import '../../communication/presentation/order_communication_panel.dart';
+import '../../communication/presentation/messages_page.dart';
+import '../../communication/presentation/order_review_panel.dart';
 import 'order_list.dart';
 
 class RequestImage extends ConsumerWidget {
@@ -557,11 +558,7 @@ class RequestDetailsPage extends ConsumerWidget {
               ],
               OrderActionPanel(orderId: id, record: r),
               OrderSynchronizationPanel(orderId: id),
-              if (!r.manual &&
-                  r.status != 'declined' &&
-                  r.status != 'withdrawn' &&
-                  r.status != 'cancelled')
-                OrderCommunicationPanel(orderId: id),
+              if (!r.manual) OrderChatButton(orderId: id),
               if (r.status == 'delivered' &&
                   ref.read(authControllerProvider).profile?.experience !=
                       'baker')
