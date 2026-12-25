@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/dates.dart';
+import '../../../core/live_changes.dart';
 import '../../../core/money.dart';
 import '../../availability/availability.dart';
 import '../application/request_controller.dart';
@@ -13,6 +14,8 @@ import '../../orders/data/order_repository.dart';
 import '../../orders/domain/order_rules.dart';
 import '../../baker/data/baker_operations_repository.dart';
 import '../../baker/domain/baker_operations.dart';
+import '../../communication/application/live_updates.dart';
+import '../../communication/data/communication_repository.dart';
 import '../../communication/presentation/messages_page.dart';
 import '../../communication/presentation/order_review_panel.dart';
 import 'order_list.dart';
@@ -523,71 +526,124 @@ class RequestDetailsPage extends ConsumerWidget {
               ),
             ),
           ),
-          data: (r) => ListView(
-            padding: const EdgeInsets.all(24),
-            children: [
-              Text(
-                r.reference,
-                style: Theme.of(context).textTheme.headlineSmall,
-              ),
-              Text(r.status.toUpperCase()),
-              Text(r.businessName),
-              Text(
-                r.manual
-                    ? r.productName
-                    : '${r.productName} · ${r.variant} · Quantity ${r.input.quantity}',
-              ),
-              for (final option in r.options) Text(option),
-              Text(
-                r.manual
-                    ? 'Service date: ${longDate(r.input.date)}'
-                    : 'Service date: ${longDate(r.input.date)}\n${r.input.fulfilment}\n${r.input.address}',
-              ),
-              Text('Contact: ${r.input.name}\n${r.input.phone}'),
-              Text('Bakery timezone: ${r.timezone}'),
-              if (r.zone.isNotEmpty) Text('Delivery zone: ${r.zone}'),
-              if (r.pickupAddress.isNotEmpty)
-                Text('Pickup address: ${r.pickupAddress}'),
-              Text(r.input.message),
-              Text(r.input.instructions),
-              if (r.manual)
-                Text('Price: ${pkr(r.total)}')
-              else ...[
-                const Text('Original request estimate'),
-                EstimateView(r.estimate, pending: r.status == 'pending'),
+          data: (r) => OrderWatcher(
+            orderId: id,
+            child: ListView(
+              padding: const EdgeInsets.all(24),
+              children: [
+                Text(
+                  r.reference,
+                  style: Theme.of(context).textTheme.headlineSmall,
+                ),
+                Text(r.status.toUpperCase()),
+                Text(r.businessName),
+                Text(
+                  r.manual
+                      ? r.productName
+                      : '${r.productName} · ${r.variant} · Quantity ${r.input.quantity}',
+                ),
+                for (final option in r.options) Text(option),
+                Text(
+                  r.manual
+                      ? 'Service date: ${longDate(r.input.date)}'
+                      : 'Service date: ${longDate(r.input.date)}\n${r.input.fulfilment}\n${r.input.address}',
+                ),
+                Text('Contact: ${r.input.name}\n${r.input.phone}'),
+                Text('Bakery timezone: ${r.timezone}'),
+                if (r.zone.isNotEmpty) Text('Delivery zone: ${r.zone}'),
+                if (r.pickupAddress.isNotEmpty)
+                  Text('Pickup address: ${r.pickupAddress}'),
+                Text(r.input.message),
+                Text(r.input.instructions),
+                if (r.manual)
+                  Text('Price: ${pkr(r.total)}')
+                else ...[
+                  const Text('Original request estimate'),
+                  EstimateView(r.estimate, pending: r.status == 'pending'),
+                ],
+                OrderActionPanel(orderId: id, record: r),
+                OrderSynchronizationPanel(orderId: id),
+                if (!r.manual) OrderChatButton(orderId: id),
+                if (r.status == 'delivered' &&
+                    ref.read(authControllerProvider).profile?.experience !=
+                        'baker')
+                  OrderReviewPanel(orderId: id),
+                if (ref.read(authControllerProvider).profile?.experience ==
+                    'baker')
+                  BakerPrivateOperationsPanel(orderId: id, record: r)
+                else
+                  OrderBalance(orderId: id, record: r),
+                for (final path in r.input.attachments) RequestImage(path),
+                Text('Created: ${r.created}'),
+                ref
+                    .watch(requestEventsProvider(id))
+                    .when(
+                      data: (events) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [for (final event in events) Text(event)],
+                      ),
+                      loading: () => const LinearProgressIndicator(),
+                      error: (_, _) => TextButton(
+                        onPressed: () =>
+                            ref.invalidate(requestEventsProvider(id)),
+                        child: const Text('Reload request history'),
+                      ),
+                    ),
               ],
-              OrderActionPanel(orderId: id, record: r),
-              OrderSynchronizationPanel(orderId: id),
-              if (!r.manual) OrderChatButton(orderId: id),
-              if (r.status == 'delivered' &&
-                  ref.read(authControllerProvider).profile?.experience !=
-                      'baker')
-                OrderReviewPanel(orderId: id),
-              if (ref.read(authControllerProvider).profile?.experience ==
-                  'baker')
-                BakerPrivateOperationsPanel(orderId: id, record: r)
-              else
-                OrderBalance(orderId: id, record: r),
-              for (final path in r.input.attachments) RequestImage(path),
-              Text('Created: ${r.created}'),
-              ref
-                  .watch(requestEventsProvider(id))
-                  .when(
-                    data: (events) => Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [for (final event in events) Text(event)],
-                    ),
-                    loading: () => const LinearProgressIndicator(),
-                    error: (_, _) => TextButton(
-                      onPressed: () =>
-                          ref.invalidate(requestEventsProvider(id)),
-                      child: const Text('Reload request history'),
-                    ),
-                  ),
-            ],
+            ),
           ),
         ),
   );
+}
+
+void reloadOrder(WidgetRef ref, String orderId) {
+  ref.invalidate(requestDetailProvider(orderId));
+  ref.invalidate(requestEventsProvider(orderId));
+  ref.invalidate(orderQuotesProvider(orderId));
+  ref.invalidate(orderScheduleProvider(orderId));
+  ref.invalidate(orderCancellationProvider(orderId));
+  ref.invalidate(orderReceivedProvider(orderId));
+}
+
+/// While an order is open, shows changes the other person makes and marks the
+/// notifications about them as read.
+class OrderWatcher extends ConsumerStatefulWidget {
+  const OrderWatcher({required this.orderId, required this.child, super.key});
+  final String orderId;
+  final Widget child;
+  @override
+  ConsumerState<OrderWatcher> createState() => _OrderWatcherState();
+}
+
+class _OrderWatcherState extends ConsumerState<OrderWatcher> {
+  @override
+  void initState() {
+    super.initState();
+    markRead();
+  }
+
+  Future<void> markRead() async {
+    try {
+      await (await ref.read(
+        communicationRepositoryProvider.future,
+      )).markNotificationsRead(widget.orderId);
+      if (!mounted) return;
+      ref.invalidate(unreadProvider);
+      ref.invalidate(notificationsProvider);
+    } catch (_) {
+      // They stay unread; opening the order again retries.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(liveChangesProvider, (before, now) {
+      if (!orderChanged(before, now, widget.orderId)) return;
+      reloadOrder(ref, widget.orderId);
+      markRead();
+    });
+    return widget.child;
+  }
 }
 
 class OrderSynchronizationPanel extends ConsumerStatefulWidget {
@@ -616,12 +672,7 @@ class _OrderSynchronizationPanelState
         orderRepositoryProvider.future,
       )).synchronize(afterSequence: cursor);
       cursor = result.cursor;
-      ref.invalidate(requestDetailProvider(widget.orderId));
-      ref.invalidate(requestEventsProvider(widget.orderId));
-      ref.invalidate(orderQuotesProvider(widget.orderId));
-      ref.invalidate(orderScheduleProvider(widget.orderId));
-      ref.invalidate(orderCancellationProvider(widget.orderId));
-      ref.invalidate(orderReceivedProvider(widget.orderId));
+      reloadOrder(ref, widget.orderId);
       if (mounted) {
         setState(
           () => message = result.changes.isEmpty

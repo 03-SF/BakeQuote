@@ -12,6 +12,8 @@ import '../features/auth/presentation/live_pages.dart';
 import '../features/baker/presentation/baker_pages.dart';
 import '../features/baker/presentation/contacts_page.dart';
 import '../features/communication/application/live_updates.dart';
+import '../features/communication/application/push.dart';
+import '../features/communication/presentation/notifications_page.dart';
 import '../features/communication/presentation/chat_page.dart';
 import '../features/discovery/domain/discovery.dart';
 import '../features/requests/requests.dart';
@@ -74,6 +76,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       if (!preview)
         for (final role in ['customer', 'baker']) ...[
           GoRoute(
+            path: '/live/$role/notifications',
+            builder: (context, state) => const NotificationsPage(),
+          ),
+          GoRoute(
             path: '/live/$role/messages/:id',
             builder: (context, state) => ChatPage(state.pathParameters['id']!),
           ),
@@ -130,10 +136,18 @@ final routerProvider = Provider<GoRouter>((ref) {
           builder: (context, state, child) => Consumer(
             builder: (context, ref, _) => PreviewShell(
               role: role,
-              badges: {
-                if (!preview)
-                  'messages': ref.watch(unreadProvider).value?.messages ?? 0,
-              },
+              badges: preview
+                  ? const {}
+                  : switch (ref.watch(unreadProvider).value) {
+                      null => const {},
+                      final unread => {
+                        'messages': unread.messages,
+                        'notifications': unread.notifications,
+                      },
+                    },
+              onNotifications: preview
+                  ? null
+                  : () => context.push('/live/$role/notifications'),
               path: state.uri.path.replaceFirst('/live', ''),
               routePrefix: preview ? '' : '/live',
               onExit: preview
@@ -196,11 +210,41 @@ final routerProvider = Provider<GoRouter>((ref) {
   return router;
 });
 
+/// Keeps push working while someone is signed in, and opens what they tap.
+final pushTapsProvider = FutureProvider<void>((ref) async {
+  if (ref.watch(backendConfigProvider).isPreview) return;
+  ref.listen(pushRegistrationProvider, (_, _) {});
+  final push = await ref.watch(pushMessagingProvider.future);
+  if (push == null || !ref.mounted) return;
+
+  // A tap can start the app, before the session is restored.
+  PushTap? waiting;
+  void open() {
+    final auth = ref.read(authControllerProvider);
+    final tap = waiting, role = auth.profile?.experience;
+    if (tap == null || role == null || auth.phase != AuthPhase.signedIn) return;
+    waiting = null;
+    ref
+        .read(routerProvider)
+        .push(
+          '/live/$role/${tap.chat ? 'messages' : 'requests'}/${tap.orderId}',
+        );
+  }
+
+  ref.listen(authControllerProvider, (_, _) => Future(open));
+  final taps = push.taps.listen((tap) {
+    waiting = tap;
+    open();
+  });
+  ref.onDispose(taps.cancel);
+}, retry: (_, _) => null);
+
 class BakeQuoteApp extends ConsumerWidget {
   const BakeQuoteApp({super.key});
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(liveUpdatesProvider);
+    ref.watch(pushTapsProvider);
     return MaterialApp.router(
       title: 'BakeQuote',
       debugShowCheckedModeBanner: false,

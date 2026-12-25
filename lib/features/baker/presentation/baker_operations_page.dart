@@ -20,6 +20,7 @@ class BakerTodayPage extends ConsumerWidget {
         Text('Today', style: Theme.of(context).textTheme.headlineLarge),
         const Text('Confirmed orders due today.'),
         day.when(
+          skipLoadingOnReload: true,
           loading: () => const LinearProgressIndicator(),
           error: (error, _) => Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -114,6 +115,7 @@ class DayOrders extends ConsumerWidget {
       ref
           .watch(bakerTodayProvider(date))
           .when(
+            skipLoadingOnReload: true,
             loading: () => const LinearProgressIndicator(),
             error: (_, _) => TextButton(
               onPressed: () => ref.invalidate(bakerTodayProvider(date)),

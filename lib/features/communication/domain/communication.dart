@@ -73,10 +73,12 @@ class OrderNotification {
     required this.kind,
     required this.body,
     required this.createdAt,
-    required this.readAt,
+    required this.read,
+    required this.sequence,
   });
   final String id, orderId, kind, body, createdAt;
-  final String? readAt;
+  final bool read;
+  final int sequence;
 }
 
 class CommunicationFailure implements Exception {

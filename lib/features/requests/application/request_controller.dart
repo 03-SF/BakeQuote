@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../core/config/backend_config.dart';
+import '../../../core/live_changes.dart';
 import '../../../core/media/image_validation.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_models.dart';
@@ -36,12 +37,12 @@ final requestImageProvider = FutureProvider.autoDispose.family<String, String>(
 
 /// One page of an order list: the query, and the last order of the page before.
 final orderPageProvider = FutureProvider.autoDispose
-    .family<List<RequestRecord>, (OrderQuery, String?)>(
-      (ref, page) async => (await ref.watch(
+    .family<List<RequestRecord>, (OrderQuery, String?)>((ref, page) async {
+      ref.watch(liveChangesProvider.select((c) => c.orders));
+      return (await ref.watch(
         requestRepositoryProvider.future,
-      )).orders(page.$1, after: page.$2),
-      retry: (_, _) => null,
-    );
+      )).orders(page.$1, after: page.$2);
+    }, retry: (_, _) => null);
 final requestDetailProvider = FutureProvider.autoDispose
     .family<RequestRecord, String>(
       (ref, id) async =>

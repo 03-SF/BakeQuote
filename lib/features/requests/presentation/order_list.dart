@@ -175,6 +175,7 @@ class _PagedOrdersState extends ConsumerState<PagedOrders> {
           ...ref
               .watch(orderPageProvider((widget.query, cursor)))
               .when(
+                skipLoadingOnReload: true,
                 loading: () => const [LinearProgressIndicator()],
                 error: (error, _) => [
                   Text(

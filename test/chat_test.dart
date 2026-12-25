@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'package:bakequote_mobile/core/live_changes.dart';
 import 'package:bakequote_mobile/features/auth/application/auth_controller.dart';
 import 'package:bakequote_mobile/features/auth/domain/auth_models.dart';
 import 'package:bakequote_mobile/features/communication/application/live_updates.dart';
@@ -97,7 +98,7 @@ class FakeChat implements CommunicationRepository {
   ];
 
   @override
-  Future<UnreadCounts> unread() async => (messages: 0);
+  Future<UnreadCounts> unread() async => (messages: 0, notifications: 0);
 
   @override
   Future<String> uploadPhoto(String orderId, Uint8List bytes) async => 'path';
@@ -149,10 +150,10 @@ void main() {
     expect(find.text('Message 1'), findsOneWidget);
     expect(chat.readUpTo, [1]);
     chat.stored.add(message(2, body: 'It is ready'));
-    container.read(liveChangesProvider.notifier).changed('another order');
+    container.read(liveChangesProvider.notifier).message('another order');
     await tester.pumpAndSettle();
     expect(find.text('It is ready'), findsNothing);
-    container.read(liveChangesProvider.notifier).changed('order');
+    container.read(liveChangesProvider.notifier).message('order');
     await tester.pumpAndSettle();
     expect(find.text('It is ready'), findsOneWidget);
     expect(chat.readUpTo, [1, 2]);

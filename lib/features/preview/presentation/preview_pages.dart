@@ -68,6 +68,7 @@ const navIcons = {
   'account': Icons.person_outline,
   'today': Icons.wb_sunny_outlined,
   'calendar': Icons.calendar_month_outlined,
+  'notifications': Icons.notifications_outlined,
 };
 String titleFor(String view) => view[0].toUpperCase() + view.substring(1);
 
@@ -80,6 +81,7 @@ class PreviewShell extends StatelessWidget {
     this.onExit,
     this.exitLabel,
     this.badges = const {},
+    this.onNotifications,
     super.key,
   });
   final String role, path;
@@ -90,6 +92,7 @@ class PreviewShell extends StatelessWidget {
 
   /// Unread numbers by view name.
   final Map<String, int> badges;
+  final VoidCallback? onNotifications;
   Widget _icon(String view) {
     final count = badges[view] ?? 0;
     return Badge(
@@ -117,6 +120,12 @@ class PreviewShell extends StatelessWidget {
           appBar: AppBar(
             title: const Wordmark(),
             actions: [
+              if (onNotifications != null)
+                IconButton(
+                  tooltip: 'Notifications',
+                  onPressed: onNotifications,
+                  icon: _icon('notifications'),
+                ),
               IconButton(
                 tooltip: s.t(exitLabel ?? 'Switch preview role'),
                 onPressed: onExit ?? () => context.go('/'),

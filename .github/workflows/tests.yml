@@ -61,6 +61,8 @@ jobs:
         run: |
           npm ci --prefix scripts/sql-test
           node scripts/sql-test/verify.mjs
+      - name: Push sender checks
+        run: node --test scripts/send_push.test.mjs
       - name: Backend configuration checks
         run: python3 -m unittest discover -s scripts -p test_backend_setup.py
       - name: Start a throwaway local Supabase

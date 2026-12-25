@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/dates.dart';
+import '../../../core/live_changes.dart';
 import '../../../core/media/image_validation.dart';
 import '../../auth/application/auth_controller.dart';
 import '../application/live_updates.dart';
@@ -94,7 +95,7 @@ class _ChatPageState extends ConsumerState<ChatPage> {
     // Keep anything typed while this message was on its way.
     if (composer.text.trim() == body) composer.clear();
     photos.clear();
-    ref.read(liveChangesProvider.notifier).changed(widget.orderId);
+    ref.read(liveChangesProvider.notifier).message(widget.orderId);
   });
 
   Future<void> addPhoto() => run('Could not open the photo.', (_) async {

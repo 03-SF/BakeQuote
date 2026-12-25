@@ -422,8 +422,9 @@ def chat(sara, ayesha, bilal, oid):
     check(send(sara, oid, 'Is it ready?', message=first_id)[1]['id'] == first['id'], 'Resending a message does not duplicate it')
     check(send(sara, oid, 'Something else', message=first_id)[1] == {'code': '23505'}, 'A message number cannot be reused for other text')
     check(len(ayesha.rows('order_messages', 'order_id=eq.' + oid)) == 1 and bilal.rows('order_messages') == [], 'Only the two participants see the chat')
-    check(len(ayesha.rows('notifications')) == 1, 'The baker is notified of the message')
     send(sara, oid, 'Please add candles')
+    waiting = [n['body'] for n in ayesha.rows('notifications', 'kind=eq.message&read_at=is.null&order_id=eq.' + oid)]
+    check(waiting == ['New message from Sara'], 'Several messages leave one unread notification', waiting)
     row = talk(ayesha)[oid]
     check((row['other_name'], row['last_body'], row['last_mine'], row['unread']) == ('Sara', 'Please add candles', False, 2)
           and ayesha.ok('unread_counts')['messages'] == 2 and talk(sara)[oid]['unread'] == 0, 'The baker sees one conversation with 2 unread messages', row)
@@ -476,6 +477,43 @@ def chat(sara, ayesha, bilal, oid):
     check(seen[sara.uid]['blocked_by_me'] and not seen[ayesha.uid]['blocked_by_me'] and not seen[ayesha.uid]['can_send'], 'Only the person who blocked is told so')
 
 
+def updates(actor, oid):
+    """The kinds of order notifications this person got for one order, oldest first."""
+    return [n['kind'] for n in actor.rows('notifications', f'kind=neq.message&order=sequence&order_id=eq.{oid}')]
+
+
+def notifications(sara, ayesha, bilal, oid, by_hand):
+    print('\n== Notifications')
+    check(updates(ayesha, oid) == ['requested', 'quote_agreed', 'quote_agreed'], 'The baker is told about the request and each agreement', updates(ayesha, oid))
+    check(updates(sara, oid) == ['quote_revised', 'confirmed', 'status_baking', 'status_ready', 'status_delivered'], 'The customer is told about the price and every step', updates(sara, oid))
+    check(updates(bilal, oid) == [] and updates(ayesha, by_hand) == [], 'Other bakers hear nothing, and neither does an order the baker added')
+    words = sara.rows('notifications', 'kind=eq.confirmed&order_id=eq.' + oid)[0]['body']
+    check(words.startswith("Ayesha's Bakery confirmed your order: Chocolate cake for "), 'The notification says who, what and when', words)
+    refused, taken_back = (request_order(sara, bilal, day(bilal, 20)) for _ in range(2))
+    move(bilal, refused, 'declined')
+    move(sara, taken_back, 'withdrawn')
+    check(updates(sara, refused) == ['status_declined'] and updates(bilal, taken_back) == ['requested', 'status_withdrawn'], 'Declining and withdrawing tell the other person')
+    moved = confirmed(sara, bilal, day(bilal, 21))
+    row = bilal.order(moved)
+    bilal.ok('reschedule_order_local', order_id=moved, expected_version=row['version'], service_date=day(bilal, 22), local_time='16:00', operation_id=str(uuid.uuid4()))
+    new_day = dt.date.fromisoformat(day(bilal, 22))
+    words = sara.rows('notifications', 'kind=eq.rescheduled&order_id=eq.' + moved)[0]['body']
+    check(words.endswith(f'to {new_day.day} {new_day:%b %Y}.'), 'A moved order names the new date', words)
+    cancel(sara, moved, 'request')
+    cancel(bilal, moved, 'reject')
+    check(updates(bilal, moved)[-1] == 'cancellation_requested' and updates(sara, moved) == ['confirmed', 'rescheduled', 'cancellation_rejected'], 'Asking to cancel and the answer reach the right person')
+    ended = confirmed(sara, bilal, day(bilal, 23))
+    cancel(sara, ended, 'request')
+    cancel(bilal, ended, 'approve')
+    check(updates(sara, ended) == ['confirmed', 'cancelled'], 'An approved cancellation is confirmed to the customer')
+    before = sara.ok('unread_counts')['notifications']
+    sara.ok('mark_notifications_read', order_id=ended)
+    check(before - sara.ok('unread_counts')['notifications'] == 2, 'Opening an order marks only its own updates as read')
+    bilal.ok('mark_notifications_read')
+    check(bilal.ok('unread_counts')['notifications'] == 0 and sara.ok('unread_counts')['notifications'] == before - 2, 'Marking everything read touches only your own')
+    check(sara.call('POST', '/rest/v1/notifications', {'recipient_id': bilal.uid, 'kind': 'x', 'body': 'Fake'})[0] in (401, 403), 'Nobody can send a made-up notification')
+
+
 def run(config, accounts_file):
     if urlsplit(config['SUPABASE_URL']).hostname not in ('127.0.0.1', 'localhost'):
         raise SetupError('This runner creates accounts and orders, so it only runs against a local stack.')
@@ -496,6 +534,7 @@ def run(config, accounts_file):
     kept = manual(sara, ayesha, bilal)
     find_orders(sara, ayesha, bilal)
     chat(sara, ayesha, bilal, oid)
+    notifications(sara, ayesha, bilal, oid, kept)
     # Sara has blocked Ayesha, so the app tests chat with Bilal.
     open_chat = request_order(sara, bilal, day(bilal, 16))
     if accounts_file:

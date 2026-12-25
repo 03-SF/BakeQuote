@@ -2,6 +2,25 @@
 
 Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 
+## Phase 5: Notifications
+
+Finished on the **local test backend**, except delivery to real phones.
+
+- Each side is told about every important order change. A bell shows the unread count and opens the list.
+- An order that is open on screen changes by itself when the other person acts. So do the order lists, the calendar and the day view.
+- Push is written: phone registration, a queue with retries, and the sender. It needs the owner's Firebase project and, for iPhones, an Apple developer account: [push-setup.md](push-setup.md).
+
+| Check (2026-12-26, Linux) | Result |
+|---|---|
+| `flutter test` (simulated data) | 106 passed |
+| Modeled SQL | 167 passed |
+| Database permissions (pgTAP) | 58 passed |
+| Full journey over the real API | 152 passed |
+| App data layer, including live delivery | 7 passed |
+| Push sender against a stand-in for Google | 3 passed |
+| Notifications and a self-updating order in two browsers | Passed |
+| Push to a real phone | **Not tested** |
+
 ## Phase 4: Messages
 
 Finished on the **local test backend**.
@@ -133,4 +152,4 @@ One test product was corrected directly in the test database after the browser a
 
 ### Before using the hosted project
 
-Migrations `20261225000100`, `20261226000100`, `20261227000100` and `20261228000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.
+Migrations `20261225000100`, `20261226000100`, `20261227000100`, `20261228000100` and `20261229000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.

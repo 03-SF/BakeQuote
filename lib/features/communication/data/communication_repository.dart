@@ -8,11 +8,13 @@ import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/communication.dart';
 
-const messagePageSize = 50, conversationPageSize = 30;
+const messagePageSize = 50,
+    conversationPageSize = 30,
+    notificationPageSize = 30;
 const _bucket = 'conversation-attachments';
 
 /// Numbers shown as badges in the navigation bar.
-typedef UnreadCounts = ({int messages});
+typedef UnreadCounts = ({int messages, int notifications});
 
 class CommunicationRepository {
   CommunicationRepository(this.client, this.userId);
@@ -113,7 +115,10 @@ class CommunicationRepository {
 
   Future<UnreadCounts> unread() async {
     final row = await _rpc('unread_counts', const {});
-    return (messages: row['messages'] as int);
+    return (
+      messages: row['messages'] as int,
+      notifications: row['notifications'] as int,
+    );
   }
 
   /// Uploads a photo that [send] can then attach. Returns its private path.
@@ -193,13 +198,16 @@ class CommunicationRepository {
     });
   }
 
-  Future<List<OrderNotification>> notifications() async {
+  /// Order updates, newest first. Chat messages are in [conversations].
+  Future<List<OrderNotification>> notifications({int? before}) async {
     _session();
-    final rows = await client
+    var query = client
         .from('notifications')
-        .select('id,order_id,kind,body,created_at,read_at')
-        .order('created_at', ascending: false)
-        .limit(50);
+        .select('id,order_id,kind,body,created_at,read_at,sequence')
+        .neq('kind', 'message');
+    if (before != null) query = query.lt('sequence', before);
+    final rows = await query.order('sequence').limit(notificationPageSize);
+    _session();
     return [
       for (final row in rows)
         OrderNotification(
@@ -208,9 +216,22 @@ class CommunicationRepository {
           kind: row['kind'],
           body: row['body'],
           createdAt: row['created_at'],
-          readAt: row['read_at'],
+          read: row['read_at'] != null,
+          sequence: row['sequence'],
         ),
     ];
+  }
+
+  /// Marks the updates of one order as read, or all of them.
+  Future<void> markNotificationsRead([String? orderId]) async {
+    await _rpc('mark_notifications_read', {'p_order_id': orderId});
+  }
+
+  Future<void> registerDevice(String token, String platform) async {
+    await _rpc('register_push_device', {
+      'p_token': token,
+      'p_platform': platform,
+    });
   }
 }
 
@@ -234,10 +255,3 @@ final photoUrlProvider = FutureProvider.autoDispose.family<String, String>(
       (await ref.watch(communicationRepositoryProvider.future)).photoUrl(path),
   retry: (_, _) => null,
 );
-
-final notificationsProvider =
-    FutureProvider.autoDispose<List<OrderNotification>>(
-      (ref) async => (await ref.watch(
-        communicationRepositoryProvider.future,
-      )).notifications(),
-    );

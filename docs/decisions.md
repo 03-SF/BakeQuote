@@ -1,5 +1,14 @@
 # Decisions and open questions
 
+## Phase 5: notifications (2026-12-26)
+
+67. The other person is notified of: a request, a price, an agreement, a confirmation, each production step, a new date, declining, withdrawing, and asking for or answering a cancellation. Nobody is notified of their own action. Orders the baker added by hand notify nobody.
+68. Chat messages are not in the notifications list, because the Messages tab shows them. Several unread messages in one conversation count as one push.
+69. Opening an order marks its updates as read.
+70. A push names the other person and the product, for example "Ayesha's Bakery confirmed your order: Chocolate cake". It never contains the text of a message, an address or a phone number.
+71. The app asks for permission only when the person taps "Turn on". A push is tried five times and dropped after one day.
+72. iOS 15 is now the oldest supported version, because the Firebase package requires it.
+
 ## Phase 4: messages (2026-12-26)
 
 63. A message can have up to three photos and needs no text. Photos are shrunk to at most 2048 pixels before sending, because phone photos are often larger than the 5 MB limit.

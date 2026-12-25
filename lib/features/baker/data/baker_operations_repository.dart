@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../../../core/config/backend_config.dart';
+import '../../../core/live_changes.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_models.dart';
 import '../domain/baker_operations.dart';
@@ -189,18 +190,22 @@ final bakerOperationsRepositoryProvider =
 
 final bakerTodayProvider = FutureProvider.autoDispose.family<BakerDay, String?>(
   (ref, date) async {
+    ref.watch(liveChangesProvider.select((c) => c.orders));
     final repo = await ref.watch(bakerOperationsRepositoryProvider.future);
     return repo.today(date);
   },
 );
 
 final bakerOrderDaysProvider = FutureProvider.autoDispose
-    .family<Map<String, OrderDay>, ({String start, int days})>(
-      (ref, range) async => (await ref.watch(
+    .family<Map<String, OrderDay>, ({String start, int days})>((
+      ref,
+      range,
+    ) async {
+      ref.watch(liveChangesProvider.select((c) => c.orders));
+      return (await ref.watch(
         bakerOperationsRepositoryProvider.future,
-      )).orderDays(range.start, range.days),
-      retry: (_, _) => null,
-    );
+      )).orderDays(range.start, range.days);
+    }, retry: (_, _) => null);
 
 final bakerContactsProvider = FutureProvider.autoDispose
     .family<List<BakerContact>, String>(

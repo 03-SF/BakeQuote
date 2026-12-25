@@ -3,24 +3,11 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide AuthState;
 import '../../../core/config/backend_config.dart';
+import '../../../core/live_changes.dart';
 import '../../auth/application/auth_controller.dart';
 import '../../auth/domain/auth_models.dart';
 import '../data/communication_repository.dart';
 import '../domain/communication.dart';
-
-/// The latest sign that something new is on the server. Lists that watch this
-/// load again; `orderId` is null when anything may have changed.
-class LiveChanges extends Notifier<({int count, String? orderId})> {
-  @override
-  ({int count, String? orderId}) build() => (count: 0, orderId: null);
-  void changed([String? orderId]) =>
-      state = (count: state.count + 1, orderId: orderId);
-}
-
-final liveChangesProvider =
-    NotifierProvider<LiveChanges, ({int count, String? orderId})>(
-      LiveChanges.new,
-    );
 
 /// Keeps one live connection while someone is signed in. The server only sends
 /// rows the listener may read. If the connection drops, the app asks every 30
@@ -34,9 +21,11 @@ final liveUpdatesProvider = Provider.autoDispose<void>((ref) {
   );
   if (userId == null) return;
   final client = ref.watch(supabaseClientProvider);
-  void changed([String? orderId]) {
-    if (ref.mounted) ref.read(liveChangesProvider.notifier).changed(orderId);
+  void tell(void Function(LiveChanges) change) {
+    if (ref.mounted) change(ref.read(liveChangesProvider.notifier));
   }
+
+  void everything() => tell((changes) => changes.everything());
 
   var connected = false;
   final channel = client
@@ -45,7 +34,21 @@ final liveUpdatesProvider = Provider.autoDispose<void>((ref) {
         event: PostgresChangeEvent.insert,
         schema: 'public',
         table: 'order_messages',
-        callback: (event) => changed(event.newRecord['order_id'] as String?),
+        callback: (event) => tell(
+          (changes) => changes.message(event.newRecord['order_id'] as String?),
+        ),
+      )
+      .onPostgresChanges(
+        event: PostgresChangeEvent.insert,
+        schema: 'public',
+        table: 'notifications',
+        callback: (event) {
+          // Messages already arrive through their own table.
+          if (event.newRecord['kind'] == 'message') return;
+          tell(
+            (changes) => changes.order(event.newRecord['order_id'] as String?),
+          );
+        },
       )
       // "Subscribed" comes before the server listens to the database. Only this
       // event means that nothing sent from now on is missed.
@@ -54,16 +57,16 @@ final liveUpdatesProvider = Provider.autoDispose<void>((ref) {
             event['extension'] == 'postgres_changes' &&
             event['status'] == 'ok') {
           connected = true;
-          changed();
+          everything();
         }
       })
       .subscribe((status, _) {
         if (status != RealtimeSubscribeStatus.subscribed) connected = false;
       });
   final fallback = Timer.periodic(const Duration(seconds: 30), (_) {
-    if (!connected) changed();
+    if (!connected) everything();
   });
-  final lifecycle = AppLifecycleListener(onResume: changed);
+  final lifecycle = AppLifecycleListener(onResume: everything);
   ref.onDispose(() {
     fallback.cancel();
     lifecycle.dispose();
@@ -79,7 +82,7 @@ final unreadProvider = FutureProvider.autoDispose<UnreadCounts>((ref) async {
 /// One page of the Messages tab, older than the given sequence.
 final conversationsProvider = FutureProvider.autoDispose
     .family<List<Conversation>, int?>((ref, before) async {
-      ref.watch(liveChangesProvider);
+      ref.watch(liveChangesProvider.select((c) => c.messages));
       return (await ref.watch(
         communicationRepositoryProvider.future,
       )).conversations(before: before);
@@ -105,8 +108,9 @@ class ChatController extends AsyncNotifier<ChatMessages> {
   @override
   Future<ChatMessages> build() async {
     final repository = await ref.watch(communicationRepositoryProvider.future);
-    ref.listen(liveChangesProvider, (_, change) {
-      if (change.orderId == null || change.orderId == orderId) {
+    ref.listen(liveChangesProvider, (before, change) {
+      if (change.messages != before?.messages &&
+          (change.orderId == null || change.orderId == orderId)) {
         unawaited(loadNew().catchError((_) {}));
       }
     });
@@ -158,3 +162,12 @@ final chatProvider = AsyncNotifierProvider.autoDispose
       ChatController.new,
       retry: (_, _) => null,
     );
+
+/// One page of order updates, older than the given sequence.
+final notificationsProvider = FutureProvider.autoDispose
+    .family<List<OrderNotification>, int?>((ref, before) async {
+      ref.watch(liveChangesProvider.select((c) => c.orders));
+      return (await ref.watch(
+        communicationRepositoryProvider.future,
+      )).notifications(before: before);
+    }, retry: (_, _) => null);

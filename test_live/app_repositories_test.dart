@@ -15,6 +15,7 @@ import 'package:bakequote_mobile/features/orders/domain/order_rules.dart';
 import 'package:bakequote_mobile/features/requests/data/request_repository.dart';
 import 'package:bakequote_mobile/features/requests/domain/request.dart';
 import 'package:bakequote_mobile/core/config/backend_config.dart';
+import 'package:bakequote_mobile/core/live_changes.dart';
 import 'package:bakequote_mobile/features/auth/application/auth_controller.dart';
 import 'package:bakequote_mobile/features/auth/domain/auth_models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -201,11 +202,14 @@ void main() {
       addTearDown(container.dispose);
       heard[who] = [];
       container
-        ..listen(liveChangesProvider, (_, change) {
-          if (change.orderId == null) {
+        ..listen(liveChangesProvider, (before, change) {
+          final id = change.orderId;
+          if (id == null) {
             if (!joined.isCompleted) joined.complete();
           } else {
-            heard[who]!.add(change.orderId!);
+            heard[who]!.add(
+              change.messages == before?.messages ? 'update $id' : id,
+            );
           }
         })
         ..listen(liveUpdatesProvider, (_, _) {})
@@ -251,6 +255,26 @@ void main() {
     await expectLater(chat(other).photoUrl(photo), throwsA(anything));
     expect(await chat(other).messages(order), isEmpty);
     expect((await chat(baker).conversations()).first.lastText, 'Live hello');
+
+    // An order step reaches the other person only.
+    await OrderRepository(
+      customer,
+      customer.auth.currentUser!.id,
+    ).recordAgreement(orderId: order, quoteVersion: 1, basis: 'I agree');
+    for (var i = 0; i < 50 && heard['baker']!.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    expect(heard, {
+      'customer': [order],
+      'baker': [order, 'update $order'],
+      'other': <String>[],
+    });
+    final update = (await chat(baker).notifications()).first;
+    expect(
+      (update.kind, update.orderId, update.read),
+      ('quote_agreed', order, false),
+    );
   });
 
   test('quote dates and money received load for an app order', () async {
