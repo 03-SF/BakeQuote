@@ -32,6 +32,9 @@ The first five are fixed partly or wholly in migration `20261225000100_manual_or
 | Backend configuration checks | 16 passed |
 | Full journey over the real API, three accounts | 80 passed |
 | App data layer against the same backend | 5 passed |
+| Android debug build | Builds on GitHub; not installed on a phone |
+
+All of these also passed on GitHub for commit `2c733f9`, and now run on every push.
 
 The journey covers sign-up with email verification, request to Delivered, withdraw, decline, reschedule, cancel, manual orders, chat, reporting, blocking, privacy between bakers, and five races for a last slot.
 
