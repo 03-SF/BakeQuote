@@ -42,6 +42,7 @@ class OrderRepository {
         'quota_reached' =>
           'The bakery has reached its monthly confirmation limit.',
         '42501' => 'You do not have access to this order.',
+        'BQ001' => 'This quote has expired. The baker needs to send a new one.',
         '22023' => error.message,
         _ => 'Could not update the order. Check the connection and retry.',
       }, code);
@@ -53,11 +54,13 @@ class OrderRepository {
     required int expectedVersion,
     required Map<String, dynamic> estimate,
     required String reason,
+    required int validDays,
   }) async => await _rpc<Map<String, dynamic>>('revise_order_quote', {
     'p_order_id': orderId,
     'p_expected_version': expectedVersion,
     'p_estimate': estimate,
     'p_reason': reason,
+    'p_valid_days': validDays,
   });
 
   Future<Map<String, dynamic>> recordAgreement({
@@ -76,7 +79,7 @@ class OrderRepository {
     _session();
     final rows = await client
         .from('request_quotes')
-        .select('version,estimate,reason,created_at')
+        .select('version,estimate,reason,created_at,valid_until,expires_at')
         .eq('order_id', orderId)
         .order('version');
     _session();

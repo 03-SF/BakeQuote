@@ -9,6 +9,7 @@ import 'package:bakequote_mobile/features/baker/data/baker_operations_repository
 import 'package:bakequote_mobile/features/communication/data/communication_repository.dart';
 import 'package:bakequote_mobile/features/discovery/data/discovery_repository.dart';
 import 'package:bakequote_mobile/features/orders/data/order_repository.dart';
+import 'package:bakequote_mobile/features/orders/domain/order_rules.dart';
 import 'package:bakequote_mobile/features/requests/data/request_repository.dart';
 import 'package:bakequote_mobile/features/requests/domain/request.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -100,6 +101,29 @@ void main() {
     expect((await operations.contacts()).single.name, 'Walk-in');
     final chat = CommunicationRepository(client, user);
     expect(await chat.notifications(), isNotEmpty);
+  });
+
+  test('quote dates and money received load for an app order', () async {
+    final client = await signIn('baker');
+    final user = client.auth.currentUser!.id;
+    final id = accounts['order'] as String;
+    final quotes = await OrderRepository(client, user).quotes(id);
+    final [newest, estimate] = quotes;
+    expect(estimate['expires_at'], isNull);
+    expect(newest['valid_until'], isNotNull);
+    expect(quoteHasExpired(newest['expires_at'], DateTime.now()), isFalse);
+    final operations = BakerOperationsRepository(
+      client,
+      user,
+      accounts['baker']['business'],
+    );
+    expect(await operations.received(id), 200000);
+    expect(await operations.received(accounts['manual']), 0);
+    final order = await (await requests(client)).order(id);
+    final listed = (await operations.today(
+      order.input.date,
+    )).orders.singleWhere((row) => row.id == id);
+    expect((listed.totalPaisa, listed.receivedPaisa), (580000, 200000));
   });
 
   test('customer opens the bakery by code', () async {

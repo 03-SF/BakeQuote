@@ -19,6 +19,11 @@ class RuleViolation implements Exception {
   String toString() => message;
 }
 
+/// Baker quotes end at [expiresAt]; the first estimate has no end. The device
+/// clock only decides what to show: the server refuses expired quotes itself.
+bool quoteHasExpired(String? expiresAt, DateTime now) =>
+    expiresAt != null && !DateTime.parse(expiresAt).isAfter(now);
+
 class Quote {
   Quote(this.version, List<PriceLine> lines)
     : lines = List.unmodifiable(lines) {

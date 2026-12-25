@@ -321,6 +321,10 @@ const revisedEstimate={subtotal_paisa:500000,delivery_paisa:0,total_paisa:500000
 await as('authenticated',a,async()=>{
  const revised=await scalar('SELECT to_jsonb(public.revise_order_quote($1,1,$2,$3))',[order,revisedEstimate,'Change requested']);
  check(revised.version===2,'baker creates a new immutable quote version');
+ check(await scalar("SELECT valid_until=least((now() AT TIME ZONE 'Asia/Karachi')::date+3,$2::date) AND expires_at=(valid_until+1)::timestamp AT TIME ZONE 'Asia/Karachi' FROM public.request_quotes WHERE order_id=$1 AND version=2",[order,day]),'quote defaults to 3 days in bakery time');
+ check(await scalar('SELECT valid_until IS NULL AND expires_at IS NULL FROM public.request_quotes WHERE order_id=$1 AND version=1',[order]),'first estimate has no expiry');
+ for(const days of [0,31,null]) await denied(()=>db.query('SELECT public.revise_order_quote($1,2,$2,$3,$4)',[order,revisedEstimate,'Bad validity',days]),`quote validity of ${days} days rejected`,'22023');
+ await denied(()=>db.query("UPDATE public.request_quotes SET expires_at=now()+interval '1 year' WHERE order_id=$1",[order]),'baker cannot edit a quote expiry directly','42501');
  await denied(()=>db.query("SELECT public.confirm_order_local($1,3,2,'12:00',$2)",[order,confirmOp]),'new quote invalidates previous agreement','40001');
  await denied(()=>db.query('SELECT public.revise_order_quote($1,1,$2,$3)',[order,revisedEstimate,'Stale revision']),'stale quote revision rejected','40001');
 });
@@ -328,12 +332,24 @@ await as('authenticated',c,async()=>{
  const rows=(await db.query('SELECT version,estimate FROM public.request_quotes WHERE order_id=$1 ORDER BY version',[order])).rows;
  check(rows.length===2 && rows[0].estimate.total_paisa===410000 && rows[1].estimate.total_paisa===500000,'quote history preserves both amounts');
  await denied(()=>db.query("SELECT public.record_order_agreement($1,1,'Stale quote',NULL)",[order]),'customer cannot agree to obsolete quote','40001');
- await db.query("SELECT public.record_order_agreement($1,2,'Customer agreed to revised quote',NULL)",[order]);
 });
+const expire=()=>db.query("UPDATE public.request_quotes SET expires_at=now() WHERE order_id=$1 AND version=2",[order]);
+const renew=()=>db.query("UPDATE public.request_quotes SET expires_at=now()+interval '1 day' WHERE order_id=$1 AND version=2",[order]);
+await expire();
+await as('authenticated',c,()=>denied(()=>db.query("SELECT public.record_order_agreement($1,2,'Too late',NULL)",[order]),'customer cannot agree to an expired quote','BQ001'));
+await renew();
+await as('authenticated',c,()=>db.query("SELECT public.record_order_agreement($1,2,'Customer agreed to revised quote',NULL)",[order]));
+await expire();
+await as('authenticated',a,()=>denied(()=>db.query("SELECT public.confirm_order_local($1,4,2,'12:00',$2)",[order,confirmOp]),'baker cannot confirm an expired quote','BQ001'));
+check(await scalar('SELECT status FROM public.order_requests WHERE id=$1',[order])==='pending','expired confirmation leaves order pending');
+await renew();
 await as('authenticated',a,async()=>{
  const confirmed=await scalar("SELECT to_jsonb(public.confirm_order_local($1,4,2,'12:00',$2))",[order,confirmOp]);
  check(confirmed.status==='confirmed','agreed current quote confirms');
  check(await scalar("SELECT (due_at AT TIME ZONE 'Asia/Karachi')::time = time '12:00' FROM public.order_requests WHERE id=$1",[order]),'due time uses bakery timezone');
+});
+await expire();
+await as('authenticated',a,async()=>{
  const retry=await scalar('SELECT to_jsonb(public.confirm_order($1,4,2,$2,$3))',[order,due,confirmOp]);
  check(retry.id===order && retry.status==='confirmed','confirmation exact retry is idempotent');
  await denied(()=>db.query('SELECT public.confirm_order($1,4,1,$2,$3)',[order,due,confirmOp]),'confirmation operation ID cannot be reused with different input','40001');

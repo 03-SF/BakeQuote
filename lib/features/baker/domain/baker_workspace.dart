@@ -1,4 +1,7 @@
 import 'dart:convert';
+import '../../../core/money.dart';
+
+export '../../../core/money.dart';
 
 typedef Json = Map<String, dynamic>;
 List<Json> rows(dynamic value) =>
@@ -80,14 +83,6 @@ void bounded(dynamic value, int max, String label, {bool required = true}) {
   }
 }
 
-void money(dynamic value) {
-  if (value is! int || value < 0 || value > 100000000000) {
-    throw const FormatException(
-      'Enter a nonnegative price up to PKR 1,000,000,000',
-    );
-  }
-}
-
 void validateProduct(Json p) {
   bounded(p['name'], 100, 'Product name');
   bounded(p['description'], 2000, 'Product description', required: false);
@@ -130,22 +125,6 @@ void validateProduct(Json p) {
   }
 }
 
-int parsePkr(String input) {
-  final match = RegExp(
-    r'^(\d{1,10})(?:\.(\d{1,2}))?$',
-  ).firstMatch(input.trim());
-  if (match == null) {
-    throw const FormatException('Enter PKR with up to two decimal places');
-  }
-  final value =
-      int.parse(match[1]!) * 100 + int.parse((match[2] ?? '').padRight(2, '0'));
-  money(value);
-  return value;
-}
-
-String pkrInput(int value) =>
-    '${value ~/ 100}.${(value % 100).toString().padLeft(2, '0')}';
-String pkr(int value) => 'PKR ${pkrInput(value)}';
 Json previewEstimate(
   BakerWorkspace w,
   String productId,

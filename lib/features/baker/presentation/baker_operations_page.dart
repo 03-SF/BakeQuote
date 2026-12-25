@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/money.dart';
 import '../data/baker_operations_repository.dart';
+import '../domain/baker_operations.dart';
 
 class BakerTodayPage extends ConsumerWidget {
   const BakerTodayPage({super.key});
@@ -57,7 +59,7 @@ class BakerTodayPage extends ConsumerWidget {
                   child: ListTile(
                     title: Text('${order.reference} · ${order.status}'),
                     subtitle: Text(
-                      '${order.name}\n${order.totalPaisa ~/ 100}.${(order.totalPaisa % 100).toString().padLeft(2, '0')} PKR',
+                      '${order.name}\nPrice: ${pkr(order.totalPaisa)}\n${balanceText(order.totalPaisa, order.receivedPaisa)}',
                     ),
                     onTap: () =>
                         context.push('/live/baker/requests/${order.id}'),
@@ -98,14 +100,14 @@ class _QuickAddPanelState extends ConsumerState<_QuickAddPanel> {
   }
 
   Future<void> add() async {
-    final total = int.tryParse(amount.text.trim());
+    final total = tryParsePkr(amount.text);
     if (name.text.trim().isEmpty ||
         total == null ||
         total <= 0 ||
         date == null) {
       setState(
         () =>
-            message = 'Enter a name, exact amount in paisa, and service date.',
+            message = 'Enter a name, a price such as 5800, and a service date.',
       );
       return;
     }
@@ -124,7 +126,15 @@ class _QuickAddPanelState extends ConsumerState<_QuickAddPanel> {
         acknowledgeLeadTime: acknowledge,
       );
       if (mounted) {
-        setState(() => message = 'Manual confirmed order added.');
+        // A second tap must not add the same order again.
+        for (final field in [name, phone, amount]) {
+          field.clear();
+        }
+        setState(() {
+          date = null;
+          acknowledge = false;
+          message = 'Manual confirmed order added.';
+        });
         ref.invalidate(bakerTodayProvider(null));
       }
     } catch (error) {
@@ -158,10 +168,10 @@ class _QuickAddPanelState extends ConsumerState<_QuickAddPanel> {
       ),
       TextField(
         controller: amount,
-        keyboardType: TextInputType.number,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: const InputDecoration(
-          labelText: 'Final price (paisa)',
-          helperText: 'PKR 5800.00 = 580000 paisa',
+          labelText: 'Final price (PKR)',
+          helperText: 'For example 5800',
         ),
       ),
       OutlinedButton(

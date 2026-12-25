@@ -34,6 +34,7 @@ class BakerOperationsRepository {
         '23514' => 'The requested operational change is not available.',
         'quota_reached' => 'The monthly confirmation limit has been reached.',
         '42501' => 'You do not have access to this bakery.',
+        '22023' => error.message,
         _ => 'Could not complete the bakery operation. Retry the request.',
       });
     }
@@ -58,6 +59,7 @@ class BakerOperationsRepository {
             date: row['snapshot']['service_date'],
             name: row['snapshot']['contact_name'] ?? 'Manual customer',
             totalPaisa: row['total_paisa'],
+            receivedPaisa: row['advance_paisa'] ?? 0,
             dueAt: row['due_at'],
           ),
       ],
@@ -71,6 +73,19 @@ class BakerOperationsRepository {
     });
   }
 
+  /// Everything the baker has recorded as received for an order so far.
+  Future<int> received(String orderId) async {
+    _session();
+    final row = await client
+        .from('order_advances')
+        .select('amount_paisa')
+        .eq('order_id', orderId)
+        .maybeSingle();
+    _session();
+    return row?['amount_paisa'] as int? ?? 0;
+  }
+
+  /// Replaces the recorded total; it does not add to it.
   Future<void> recordAdvance(String orderId, int amountPaisa) async {
     await _rpc('record_order_advance', {
       'p_order_id': orderId,
@@ -146,6 +161,13 @@ final bakerOperationsRepositoryProvider =
         auth.profile!.businessId!,
       );
     });
+
+final orderReceivedProvider = FutureProvider.autoDispose.family<int, String>(
+  (ref, orderId) async => (await ref.watch(
+    bakerOperationsRepositoryProvider.future,
+  )).received(orderId),
+  retry: (_, _) => null,
+);
 
 final bakerTodayProvider = FutureProvider.autoDispose.family<BakerDay, String?>(
   (ref, date) async {

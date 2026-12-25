@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:uuid/uuid.dart';
+import '../../../core/money.dart';
 import '../../availability/availability.dart';
 import '../application/request_controller.dart';
 import '../domain/request.dart';
@@ -10,10 +11,8 @@ import '../../auth/application/auth_controller.dart';
 import '../../orders/data/order_repository.dart';
 import '../../orders/domain/order_rules.dart';
 import '../../baker/data/baker_operations_repository.dart';
+import '../../baker/domain/baker_operations.dart';
 import '../../communication/presentation/order_communication_panel.dart';
-
-String requestMoney(int p) =>
-    'PKR ${p ~/ 100}.${(p % 100).toString().padLeft(2, '0')}';
 
 class RequestImage extends ConsumerWidget {
   const RequestImage(this.path, {super.key});
@@ -46,17 +45,16 @@ class EstimateView extends StatelessWidget {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      for (final l in estimate.lines)
-        Text('${l.label}: ${requestMoney(l.amount)}'),
-      Text('Product subtotal: ${requestMoney(estimate.subtotal)}'),
-      Text('Delivery: ${requestMoney(estimate.delivery)}'),
+      for (final l in estimate.lines) Text('${l.label}: ${pkr(l.amount)}'),
+      Text('Product subtotal: ${pkr(estimate.subtotal)}'),
+      Text('Delivery: ${pkr(estimate.delivery)}'),
       Text(
-        'Estimated total: ${requestMoney(estimate.total)}',
+        'Estimated total: ${pkr(estimate.total)}',
         style: Theme.of(context).textTheme.titleLarge,
       ),
       if (pending)
         const Text(
-          'This estimate is not a confirmation. The baker must issue an exact quote before production can be confirmed.',
+          'This estimate is not a confirmation. The baker still has to confirm the order, and may send an exact quote first.',
         ),
     ],
   );
@@ -169,7 +167,7 @@ class _RequestBuilderPageState extends ConsumerState<RequestBuilderPage> {
             DropdownMenuItem(
               value: v.id,
               child: Text(
-                '${v.label} (${requestMoney(v.price)})',
+                '${v.label} (${pkr(v.price)})',
                 overflow: TextOverflow.ellipsis,
               ),
             ),
@@ -358,7 +356,7 @@ class _RequestBuilderPageState extends ConsumerState<RequestBuilderPage> {
               for (final o in catalog.options.where((o) => o.kind == 'extra'))
                 CheckboxListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: Text('${o.label} · ${requestMoney(o.price)}'),
+                  title: Text('${o.label} · ${pkr(o.price)}'),
                   value: x.optionIds.contains(o.id),
                   onChanged: locked
                       ? null
@@ -587,7 +585,7 @@ class _RequestListPageState extends ConsumerState<RequestListPage> {
                           ? 'Price'
                           : r.currentQuoteVersion > 1
                           ? 'Quote'
-                          : 'Estimate'} ${requestMoney(r.total)}',
+                          : 'Estimate'} ${pkr(r.total)}',
                     ),
                     onTap: () =>
                         context.push('/live/${widget.role}/requests/${r.id}'),
@@ -652,7 +650,7 @@ class RequestDetailsPage extends ConsumerWidget {
               Text(r.input.message),
               Text(r.input.instructions),
               if (r.manual)
-                Text('Price: ${requestMoney(r.total)}')
+                Text('Price: ${pkr(r.total)}')
               else ...[
                 const Text('Original request estimate'),
                 EstimateView(r.estimate, pending: r.status == 'pending'),
@@ -670,7 +668,7 @@ class RequestDetailsPage extends ConsumerWidget {
                 OrderReviewPanel(orderId: id),
               if (ref.read(authControllerProvider).profile?.experience ==
                   'baker')
-                BakerPrivateOperationsPanel(orderId: id),
+                BakerPrivateOperationsPanel(orderId: id, record: r),
               for (final path in r.input.attachments) RequestImage(path),
               Text('Created: ${r.created}'),
               ref
@@ -721,6 +719,10 @@ class _OrderSynchronizationPanelState
       cursor = result.cursor;
       ref.invalidate(requestDetailProvider(widget.orderId));
       ref.invalidate(requestEventsProvider(widget.orderId));
+      ref.invalidate(orderQuotesProvider(widget.orderId));
+      ref.invalidate(orderScheduleProvider(widget.orderId));
+      ref.invalidate(orderCancellationProvider(widget.orderId));
+      ref.invalidate(orderReceivedProvider(widget.orderId));
       if (mounted) {
         setState(
           () => message = result.changes.isEmpty
@@ -756,8 +758,13 @@ class _OrderSynchronizationPanelState
 }
 
 class BakerPrivateOperationsPanel extends ConsumerStatefulWidget {
-  const BakerPrivateOperationsPanel({required this.orderId, super.key});
+  const BakerPrivateOperationsPanel({
+    required this.orderId,
+    required this.record,
+    super.key,
+  });
   final String orderId;
+  final RequestRecord record;
   @override
   ConsumerState<BakerPrivateOperationsPanel> createState() =>
       _BakerPrivateOperationsPanelState();
@@ -777,17 +784,19 @@ class _BakerPrivateOperationsPanelState
     super.dispose();
   }
 
-  Future<void> run(
+  Future<bool> run(
     Future<void> Function(BakerOperationsRepository) action,
   ) async {
-    if (busy) return;
+    if (busy) return false;
     setState(() {
       busy = true;
       message = null;
     });
     try {
       await action(await ref.read(bakerOperationsRepositoryProvider.future));
-      if (mounted) setState(() => message = 'Private record saved.');
+      if (!mounted) return false;
+      setState(() => message = 'Private record saved.');
+      return true;
     } catch (error) {
       if (mounted) {
         setState(
@@ -796,8 +805,26 @@ class _BakerPrivateOperationsPanelState
               : 'Could not save the private record.',
         );
       }
+      return false;
     } finally {
       if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> saveReceived() async {
+    final value = tryParsePkr(advance.text);
+    if (value == null || value > widget.record.total) {
+      setState(
+        () => message = value == null
+            ? 'Enter an amount such as 2000.'
+            : 'The amount cannot be more than the price, ${pkr(widget.record.total)}.',
+      );
+      return;
+    }
+    if (await run((repo) => repo.recordAdvance(widget.orderId, value))) {
+      advance.clear();
+      ref.invalidate(orderReceivedProvider(widget.orderId));
+      ref.invalidate(bakerTodayProvider);
     }
   }
 
@@ -805,7 +832,39 @@ class _BakerPrivateOperationsPanelState
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      Text('Payments', style: Theme.of(context).textTheme.titleLarge),
+      Text('Current price: ${pkr(widget.record.total)}'),
+      ref
+          .watch(orderReceivedProvider(widget.orderId))
+          .when(
+            data: (received) => Text(
+              'Received so far: ${pkr(received)}\n${{'declined', 'withdrawn', 'cancelled'}.contains(widget.record.status) ? 'This order is ${widget.record.status}, so nothing is due.' : balanceText(widget.record.total, received)}',
+            ),
+            loading: () => const LinearProgressIndicator(),
+            error: (_, _) => TextButton(
+              onPressed: () =>
+                  ref.invalidate(orderReceivedProvider(widget.orderId)),
+              child: const Text('Could not load payments. Retry'),
+            ),
+          ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: advance,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          labelText: 'Total received so far (PKR)',
+          helperText:
+              'Include earlier advances. This is only a record; the app takes no payment.',
+          helperMaxLines: 6,
+        ),
+      ),
+      FilledButton.tonal(
+        onPressed: busy ? null : saveReceived,
+        child: const Text('Save amount received'),
+      ),
+      const SizedBox(height: 16),
       Text('Baker-only records', style: Theme.of(context).textTheme.titleLarge),
+      const SizedBox(height: 12),
       TextField(
         controller: note,
         maxLines: 3,
@@ -817,27 +876,6 @@ class _BakerPrivateOperationsPanelState
             : () =>
                   run((repo) => repo.addNote(widget.orderId, note.text.trim())),
         child: const Text('Save private note'),
-      ),
-      TextField(
-        controller: advance,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(
-          labelText: 'Advance received (paisa)',
-          helperText: 'Record only; this does not claim payment success.',
-        ),
-      ),
-      FilledButton.tonal(
-        onPressed: busy
-            ? null
-            : () {
-                final value = int.tryParse(advance.text.trim());
-                if (value == null || value < 0) {
-                  setState(() => message = 'Enter a valid advance in paisa.');
-                  return;
-                }
-                run((repo) => repo.recordAdvance(widget.orderId, value));
-              },
-        child: const Text('Save recorded advance'),
       ),
       if (message != null) Text(message!),
     ],
@@ -860,6 +898,7 @@ class OrderActionPanel extends ConsumerStatefulWidget {
 class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
   final amount = TextEditingController();
   final reason = TextEditingController();
+  final validDays = TextEditingController(text: '3');
   final basis = TextEditingController();
   bool busy = false;
   String? message;
@@ -870,6 +909,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
   void dispose() {
     amount.dispose();
     reason.dispose();
+    validDays.dispose();
     basis.dispose();
     super.dispose();
   }
@@ -888,6 +928,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
       if (!mounted) return false;
       ref.invalidate(requestDetailProvider(widget.orderId));
       ref.invalidate(requestsProvider);
+      ref.invalidate(bakerTodayProvider);
       ref.invalidate(orderQuotesProvider(widget.orderId));
       ref.invalidate(orderScheduleProvider(widget.orderId));
       ref.invalidate(orderCancellationProvider(widget.orderId));
@@ -898,7 +939,14 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
     } catch (error) {
       final definite =
           error is OrderCommandFailure &&
-          {'40001', '23514', '42501', '22023', 'SESSION'}.contains(error.code);
+          {
+            '40001',
+            '23514',
+            '42501',
+            '22023',
+            'BQ001',
+            'SESSION',
+          }.contains(error.code);
       retryAction = definite ? null : action;
       if (definite) operationId = null;
       if (mounted) {
@@ -915,9 +963,14 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
   }
 
   Future<void> revise() async {
-    final paisa = int.tryParse(amount.text.trim());
+    final paisa = tryParsePkr(amount.text);
+    final days = int.tryParse(validDays.text.trim());
     if (paisa == null || paisa <= 0 || reason.text.trim().isEmpty) {
-      setState(() => message = 'Enter a positive exact amount and a reason.');
+      setState(() => message = 'Enter an amount such as 5800 and a reason.');
+      return;
+    }
+    if (days == null || days < 1 || days > 30) {
+      setState(() => message = 'A quote can be valid for 1 to 30 days.');
       return;
     }
     await run(
@@ -933,6 +986,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
           ],
         },
         reason: reason.text.trim(),
+        validDays: days,
       ),
     );
   }
@@ -1098,6 +1152,8 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
     final quoteEstimate = latest?['estimate'];
     final canReview =
         quoteEstimate is Map && quoteEstimate['total_paisa'] is int;
+    final expired =
+        pending && quoteHasExpired(latest?['expires_at'], DateTime.now());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1164,13 +1220,26 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
             children: [
               for (final quote in history)
                 if (quote['estimate'] is Map &&
-                    quote['estimate']['total_paisa'] is int)
+                    quote['estimate']['total_paisa'] is int) ...[
                   Text(
-                    'Quote v${quote['version']}: ${requestMoney(quote['estimate']['total_paisa'])}${quote['version'] == r.currentQuoteVersion ? ' (current)' : ''}${quote['reason'] == null ? '' : ' — ${quote['reason']}'}',
+                    '${quote['reason'] == null ? 'First estimate' : 'Quote v${quote['version']}'}: ${pkr(quote['estimate']['total_paisa'])}${quote['version'] == r.currentQuoteVersion ? ' (current)' : ''}${quote['reason'] == null ? '' : ' — ${quote['reason']}'}',
                   ),
+                  if (pending &&
+                      !expired &&
+                      quote['version'] == r.currentQuoteVersion &&
+                      quote['valid_until'] != null)
+                    Text('Valid until the end of ${quote['valid_until']}.'),
+                ],
             ],
           ),
         ),
+        if (expired)
+          Text(
+            isBaker
+                ? 'This quote expired at the end of ${latest!['valid_until']}. Send a new quote to continue.'
+                : 'This quote expired at the end of ${latest!['valid_until']}. Ask the baker for a new one in the conversation below.',
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
         if (message != null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
@@ -1187,14 +1256,27 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
             child: const Text('Retry the same action'),
           ),
         if (isBaker && pending) ...[
+          const SizedBox(height: 12),
           TextFormField(
             controller: amount,
-            keyboardType: TextInputType.number,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: const InputDecoration(
-              labelText: 'Exact quote (paisa)',
-              helperText: 'Example: PKR 5800.00 is 580000 paisa.',
+              labelText: 'Exact quote (PKR)',
+              helperText: 'For example 5800',
             ),
           ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: validDays,
+            keyboardType: TextInputType.number,
+            decoration: const InputDecoration(
+              labelText: 'Valid for (days)',
+              helperText:
+                  '1 to 30. A quote never lasts beyond the requested date.',
+              helperMaxLines: 6,
+            ),
+          ),
+          const SizedBox(height: 12),
           TextFormField(
             controller: reason,
             decoration: const InputDecoration(
@@ -1213,6 +1295,7 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
         ],
         if (!isBaker &&
             pending &&
+            !expired &&
             r.agreedQuoteVersion != r.currentQuoteVersion) ...[
           TextFormField(
             controller: basis,
@@ -1253,13 +1336,16 @@ class _OrderActionPanelState extends ConsumerState<OrderActionPanel> {
                   },
             child: const Text('Withdraw request'),
           ),
-        if (isBaker && pending && r.agreedQuoteVersion == r.currentQuoteVersion)
+        if (isBaker &&
+            pending &&
+            !expired &&
+            r.agreedQuoteVersion == r.currentQuoteVersion) ...[
           Text('Choose a due time in the bakery timezone: ${r.timezone}.'),
-        if (isBaker && pending && r.agreedQuoteVersion == r.currentQuoteVersion)
           FilledButton(
             onPressed: locked ? null : confirmOrder,
             child: const Text('Confirm production order'),
           ),
+        ],
         if (isBaker && confirmed)
           FilledButton(
             onPressed: locked ? null : () => transition(OrderStatus.baking),

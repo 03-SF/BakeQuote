@@ -1,6 +1,41 @@
 # Project status
 
-Updated 2026-12-25. Phases are defined in [phases.md](phases.md).
+Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
+
+## Phase 2: Prices, quotes and payments
+
+Finished on the **local test backend**. The hosted Supabase project has not been touched.
+
+- Quotes, manual order prices and money received are typed in rupees: `5800`, `5,800` or `5800.50`.
+- A quote is valid for 3 days unless the baker chooses 1 to 30. After that nobody can agree to it or confirm it until the baker sends a new one.
+- An order shows its price, the total received and the balance to collect. The Today page shows the balance for each order.
+
+### Faults found and fixed
+
+| Fault | Effect |
+|---|---|
+| "Refresh from server" did not load a new quote | A customer with the order open could not agree to it |
+| The Today page kept old prices and statuses after an order changed | It could still ask for money already received |
+| The manual order form stayed filled in after saving | A second tap added a duplicate that took another slot |
+| Errors about amounts were replaced by a general message | The baker was not told what was wrong |
+
+### Test results (2026-12-26, Linux)
+
+| Check | Result |
+|---|---|
+| `flutter test` (simulated data) | 93 passed |
+| `flutter analyze`, `dart format` | Clean |
+| Modeled SQL | 169 passed |
+| Database permissions (pgTAP) | 42 passed |
+| Backend configuration checks | 16 passed |
+| Full journey over the real API, three accounts | 92 passed |
+| App data layer against the same backend | 6 passed |
+
+Time cannot pass inside a test, so expiry was tested by moving the end of a quote to "now" in the test database.
+
+Checked by hand in the web build with customer and baker signed in at once: quoting PKR 5,800 by typing 5,800, a quote expiring while the customer had it open, sending a new quote, agreeing, confirming, recording PKR 2,000 and seeing the balance, and paying a manual order in full.
+
+Not checked: a real phone, iOS, and the hosted Supabase project.
 
 ## Phase 1: Move and prove the existing app
 
@@ -58,4 +93,4 @@ One test product was corrected directly in the test database after the browser a
 
 ### Before using the hosted project
 
-Migration `20261225000100` must be applied there. Without it, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.
+Migrations `20261225000100` and `20261226000100` must be applied there. Without them, sending a quote fails, the baker's Today page fails as soon as that day has an order, and manual orders cannot be cancelled.

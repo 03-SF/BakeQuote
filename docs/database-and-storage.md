@@ -1,5 +1,9 @@
 # Database and storage
 
+## Quote expiry and balances (migration 20261226000100)
+
+`request_quotes` gains `valid_until` (bakery-local date, for display) and `expires_at` (the exact moment, for enforcement); both are null for estimates and older quotes. `revise_order_quote` takes `p_valid_days` (default 3, 1 to 30). `record_order_agreement` and `confirm_order` refuse an expired quote with SQLSTATE `BQ001`. Repeating an already finished confirmation still succeeds. `baker_today` returns `advance_paisa` with each order.
+
 ## Approved lifecycle and compatibility (migration 20261029000800)
 
 New baker production transitions are Confirmed → Baking → Ready → Delivered. A new Baking → Decorating transition is rejected. Existing Decorating orders, snapshots and events are not rewritten or removed; their existing capacity allocation remains consuming and the owner may advance them to Ready, then Delivered. Transition authorization, expected-version checks, operation-ID/input matching and append-only events remain enforced. The new migration only replaces the transition function; it does not change table data or remove the legacy status constraint.

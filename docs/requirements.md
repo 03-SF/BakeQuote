@@ -90,8 +90,8 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | ORD-5 | Customer withdraws, or baker declines, a Pending request | Must | Written |
 | ORD-6 | Baker reschedules; customer requests cancellation and baker decides | Must | Written |
 | ORD-7 | Both sides see status, quote history and order events | Must | Written |
-| ORD-8 | Enter quotes in rupees, not paisa (**New**) | Must | Missing |
-| ORD-9 | Quotes have an expiry date (**New**) | Should | Missing |
+| ORD-8 | Enter quotes in rupees, not paisa (**New**) | Must | Written |
+| ORD-9 | Quotes have an expiry date (**New**) | Should | Written |
 
 ### M7. Baker operations
 
@@ -100,7 +100,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | OPS-1 | Today view of confirmed work and waiting requests | Must | Written |
 | OPS-2 | Add a manual order for a phone or walk-in customer | Must | Written |
 | OPS-3 | Keep private notes on an order | Must | Written |
-| OPS-4 | Record advances and see the remaining balance | Must | Partial |
+| OPS-4 | Record advances and see the remaining balance | Must | Written |
 | OPS-5 | Search and filter orders by status, date and customer | Must | Partial (Active/Past only, unsorted) |
 | OPS-6 | Keep, view and edit private customer contacts | Should | Partial (save only) |
 
@@ -165,7 +165,7 @@ The remaining work is split into approval-gated phases in [phases.md](phases.md)
 | D3 | One bakery per baker, or teams and several bakeries? | One baker, one bakery |
 | D4 | Is billing in the first release? | No, launch free |
 | D5 | Does capacity count orders, or size of work? | One order uses one slot |
-| D6 | How long is a quote valid? | 3 days, adjustable by the baker |
+| D6 | How long is a quote valid? | **Decided 2026-12-26:** 3 days, adjustable by the baker |
 | D7 | What happens to order records when an account is deleted? | Remove personal details, keep the anonymous order for the other party; confirm the legal position |
 | D8 | Who handles reports at launch? | You, through a simple restricted tool |
 | D9 | Is a customer website needed? | Not in the first release |

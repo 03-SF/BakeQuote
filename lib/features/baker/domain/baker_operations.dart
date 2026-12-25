@@ -1,3 +1,12 @@
+import '../../../core/money.dart';
+
+/// What is left to collect, in words the baker can act on.
+String balanceText(int total, int received) => switch (total - received) {
+  0 => 'Paid in full',
+  final int left when left > 0 => 'Balance to collect: ${pkr(left)}',
+  final int over => 'Received ${pkr(-over)} more than the price',
+};
+
 class BakerDay {
   const BakerDay({
     required this.date,
@@ -23,10 +32,11 @@ class BakerOrderSummary {
     required this.date,
     required this.name,
     required this.totalPaisa,
+    this.receivedPaisa = 0,
     this.dueAt,
   });
   final String id, reference, status, date, name;
-  final int totalPaisa;
+  final int totalPaisa, receivedPaisa;
   final String? dueAt;
 }
 

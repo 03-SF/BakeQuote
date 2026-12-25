@@ -12,6 +12,7 @@ import datetime as dt
 import html
 import json
 import re
+import subprocess
 import sys
 import threading
 import time
@@ -25,6 +26,7 @@ from verify_backend import Api, PNG
 
 MAIL = 'http://127.0.0.1:54324'
 TIMEZONE = 'Asia/Karachi'
+DATABASE = 'supabase_db_bakequote-mobile'  # container name from supabase/config.toml
 failures = []
 passed = 0
 
@@ -148,9 +150,19 @@ def request_order(customer, baker, date, image=False, **changes):
     return oid
 
 
-def quote(baker, oid, total):
+def expire_quotes(oid):
+    """Time cannot pass inside a test, so move the end of this order's quotes to now in the local database."""
+    uuid.UUID(oid)
+    done = subprocess.run(['docker', 'exec', DATABASE, 'psql', '-U', 'postgres', '-Atc',
+                           f"UPDATE public.request_quotes SET expires_at=now() WHERE order_id='{oid}' AND expires_at IS NOT NULL"],
+                          capture_output=True, text=True, timeout=20)
+    if not done.stdout.startswith('UPDATE'):
+        raise AssertionError('Could not expire a quote in the local database: ' + done.stderr.strip())
+
+
+def quote(baker, oid, total, **options):
     version = baker.order(oid)['current_quote_version']
-    baker.ok('revise_order_quote', order_id=oid, expected_version=version, reason='Custom design', estimate={
+    return baker.ok('revise_order_quote', order_id=oid, expected_version=version, reason='Custom design', **options, estimate={
         'subtotal_paisa': total, 'delivery_paisa': 0, 'total_paisa': total, 'currency': 'PKR',
         'lines': [{'label': 'Exact quote', 'amount_paisa': total}]})
 
@@ -200,7 +212,8 @@ def main_journey(sara, ayesha, bilal):
     check(ayesha.call('GET', get)[0] == 200, 'The order\'s baker can open the reference image')
     check(bilal.call('GET', get)[0] != 200, 'Another baker cannot open the reference image')
     agree(sara, oid)
-    quote(ayesha, oid, 580000)
+    sent = quote(ayesha, oid, 580000)
+    check(sent['valid_until'] == day(ayesha, 3), 'A quote is valid for 3 days unless the baker chooses otherwise', sent['valid_until'])
     check(sara.order(oid)['agreed_quote_version'] is None, 'A revised quote cancels the earlier agreement')
     check(ayesha.rpc('confirm_order_local', **confirm_args(ayesha, oid))[0] != 200, 'Cannot confirm without agreement to the current quote')
     agree(sara, oid)
@@ -214,10 +227,16 @@ def main_journey(sara, ayesha, bilal):
     check(status == 200, 'Advance of PKR 5,000 is accepted on a PKR 5,800 quote', _)
     status, _ = ayesha.rpc('record_order_advance', order_id=oid, amount_paisa=580001)
     check(status != 200, 'Advance above the quoted price is rejected')
+    ayesha.ok('record_order_advance', order_id=oid, amount_paisa=200000)
+    check([a['amount_paisa'] for a in ayesha.rows('order_advances', 'order_id=eq.' + oid)] == [200000], 'Recording again replaces the total received')
+    check(bilal.rpc('record_order_advance', order_id=oid, amount_paisa=1)[1] == {'code': '42501'} and bilal.rows('order_advances') == [],
+          'Another baker cannot record or see money received')
+    check(sara.rpc('record_order_advance', order_id=oid, amount_paisa=580000)[1] == {'code': '42501'}, 'Customer cannot record money received')
     ayesha.ok('add_order_private_note', order_id=oid, body='Private baker note')
     check(sara.rows('order_private_notes') == [], 'Customer cannot see private notes')
     listed = [o for o in ayesha.ok('baker_today', business_id=ayesha.bid, date=date)['orders'] if o['id'] == oid]
     check(listed and listed[0].get('total_paisa') == 580000, 'Day view shows the agreed price, not the first estimate')
+    check(listed and listed[0].get('advance_paisa') == 200000, 'Day view shows the money received')
     check(move(sara, oid, 'baking')[0] != 200, 'Customer cannot move production')
     check(move(ayesha, oid, 'delivered')[0] != 200, 'Production steps cannot be skipped')
     for step in ('baking', 'ready', 'delivered'):
@@ -248,6 +267,29 @@ def other_paths(sara, ayesha, bilal):
     d = confirmed(sara, ayesha, day(ayesha, 9))
     cancel(sara, d, 'request')
     check(cancel(ayesha, d, 'approve')[0] == 200 and sara.order(d)['status'] == 'cancelled', 'Baker approves; order is Cancelled')
+
+
+def expiry(sara, ayesha):
+    print('\n== Quote expiry')
+    oid = request_order(sara, ayesha, day(ayesha, 14))
+    check(quote(ayesha, oid, 500000, valid_days=7)['valid_until'] == day(ayesha, 7), 'Baker can choose how long a quote is valid')
+    check(quote(ayesha, oid, 500000, valid_days=30)['valid_until'] == day(ayesha, 14), 'A quote never lasts beyond the requested date')
+    check(ayesha.rpc('revise_order_quote', order_id=oid, expected_version=3, reason='x', valid_days=31, estimate={'total_paisa': 1})[1] == {'code': '22023'},
+          'A quote cannot be valid for more than 30 days')
+    late = dict(order_id=oid, quote_version=3, basis='I agree')
+    expire_quotes(oid)
+    check(sara.rpc('record_order_agreement', **late)[1] == {'code': 'BQ001'}, 'Customer cannot agree to an expired quote')
+    quote(ayesha, oid, 500000)
+    agree(sara, oid)
+    expire_quotes(oid)
+    check(ayesha.rpc('confirm_order_local', **confirm_args(ayesha, oid))[1] == {'code': 'BQ001'}, 'Baker cannot confirm once the agreed quote has expired')
+    quote(ayesha, oid, 500000)
+    agree(sara, oid)
+    args = confirm_args(ayesha, oid)
+    ayesha.ok('confirm_order_local', **args)
+    expire_quotes(oid)
+    check(ayesha.ok('confirm_order_local', **args)['status'] == 'confirmed' and move(ayesha, oid, 'baking')[0] == 200,
+          'A confirmed order continues after its quote ends')
 
 
 def last_slot(sara, bilal):
@@ -314,6 +356,7 @@ def run(config, accounts_file):
     check(shown['name'] == "Ayesha's Bakery" and not {'owner_id', 'owner_name', 'contact_phone', 'pickup_address'} & set(shown), 'Public bakery page hides private details')
     oid = main_journey(sara, ayesha, bilal)
     other_paths(sara, ayesha, bilal)
+    expiry(sara, ayesha)
     last_slot(sara, bilal)
     kept = manual(sara, ayesha, bilal)
     chat(sara, ayesha, bilal, oid)
