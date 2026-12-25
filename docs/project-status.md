@@ -30,6 +30,9 @@ Finished on the **local test backend**. The hosted Supabase project has not been
 | Backend configuration checks | 16 passed |
 | Full journey over the real API, three accounts | 92 passed |
 | App data layer against the same backend | 6 passed |
+| Android debug build | Builds on GitHub; not installed on a phone |
+
+The same checks passed on GitHub for this phase's commit.
 
 Time cannot pass inside a test, so expiry was tested by moving the end of a quote to "now" in the test database.
 
