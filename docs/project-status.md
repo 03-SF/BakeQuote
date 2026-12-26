@@ -29,7 +29,8 @@ Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 | Scheduled calls of both server functions | Arrived with the right secret |
 | Deletion page in a browser: wrong password, orders in the way, lost connection, success | Passed |
 | Bakery link page in a browser: good, empty and hostile links | Passed |
-| GitHub: Android debug build and signed release build; iOS compile without signing (`e7bd953`) | Passed |
+| GitHub, last code change (`c99d173`): app tests, database tests, practice restore of a backup, Android debug build and signed release build | Passed |
+| GitHub: iOS compile without signing (`e7bd953`) | Passed |
 | Real phones, TalkBack, VoiceOver, push, real email, online project, online restore | **Not tested** |
 
 **Speed**, 60,000 orders and 300,000 messages, on this computer without a real network: every call the screens make answers within 0.07 seconds. The data file of a bakery with 10,000 orders takes 1 second, deleting that bakery 2.
