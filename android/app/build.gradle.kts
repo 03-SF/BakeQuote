@@ -1,9 +1,15 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("kotlin-android")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
+
+// The owner's signing details, kept out of Git. See docs/go-live.md.
+val keyFile = rootProject.file("key.properties")
+val keys = Properties().apply { if (keyFile.exists()) keyFile.inputStream().use { load(it) } }
 
 android {
     namespace = "dev.bakequote.bakequote_mobile"
@@ -20,7 +26,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Permanent after the first upload to Google Play.
         applicationId = "dev.bakequote.bakequote_mobile"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -30,11 +36,22 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (keyFile.exists()) {
+            create("release") {
+                keyAlias = keys.getProperty("keyAlias")
+                keyPassword = keys.getProperty("keyPassword")
+                storeFile = file(keys.getProperty("storeFile"))
+                storePassword = keys.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Without key.properties the app can be tried on a phone, but
+            // Google Play refuses it.
+            signingConfig = signingConfigs.getByName(if (keyFile.exists()) "release" else "debug")
         }
     }
 }

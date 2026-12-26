@@ -191,7 +191,7 @@ class _RequestBuilderPageState extends ConsumerState<RequestBuilderPage> {
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            'Step ${s.step + 1} of 4 · ${['Product and customization', 'Date and fulfilment', 'Contact and design', 'Review and submit'][s.step]}',
+            'Step ${s.step + 1} of 4 · ${['Product and options', 'Date and fulfilment', 'Contact and design', 'Review and submit'][s.step]}',
             style: Theme.of(context).textTheme.titleLarge,
           ),
           LinearProgressIndicator(value: s.busy ? null : (s.step + 1) / 4),

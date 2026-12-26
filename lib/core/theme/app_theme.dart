@@ -26,7 +26,9 @@ ThemeData bakeTheme() {
   );
   return base.copyWith(
     textTheme: base.textTheme.copyWith(
+      // Small enough that "Messages" fits a narrow phone at 200% text.
       headlineLarge: base.textTheme.headlineLarge?.copyWith(
+        fontSize: 28,
         fontFamily: 'Fraunces',
         fontWeight: FontWeight.w600,
       ),

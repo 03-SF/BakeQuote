@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:bakequote_mobile/core/config/backend_config.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,7 +6,39 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:bakequote_mobile/app/app.dart';
 import 'package:bakequote_mobile/features/auth/application/auth_controller.dart';
 import 'package:bakequote_mobile/features/auth/presentation/auth_pages.dart';
+import 'package:bakequote_mobile/features/communication/application/live_updates.dart';
+import 'package:bakequote_mobile/features/discovery/application/discovery_controller.dart';
+import 'package:bakequote_mobile/features/discovery/domain/discovery.dart';
 import 'support/fake_auth_repository.dart';
+
+class FakeBakeries implements DiscoveryRepository {
+  final asked = <String>[];
+  @override
+  Future<Bakery?> find(String code) async {
+    asked.add(code);
+    return Bakery(
+      id: code,
+      code: code,
+      name: 'Bakery $code',
+      description: '',
+      location: '',
+      minimum: 0,
+      pickup: true,
+      delivery: false,
+    );
+  }
+
+  @override
+  Future<List<MenuProduct>> menu(String code, {String? after}) async => [];
+  @override
+  Future<List<BakeryReview>> reviews(String code, {int? before}) async => [];
+  @override
+  Future<List<SavedBakery>> recent() async => [];
+  @override
+  Future<List<SavedBakery>> saved({String? after}) async => [];
+  @override
+  dynamic noSuchMethod(Invocation invocation) => Future<bool>.value(false);
+}
 
 void main() {
   testWidgets('Onboarding requires an explicit initial experience', (
@@ -61,6 +94,44 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
     },
   );
+  testWidgets('A shared bakery link opens the bakery, also a second one', (
+    tester,
+  ) async {
+    const one = 'ABCDEF0123456789ABCDEF0123456789',
+        two = '00000000000000000000000000000002';
+    final repo = FakeAuthRepository()..restored = alice;
+    final links = StreamController<Uri>.broadcast();
+    final bakeries = FakeBakeries();
+    final container = ProviderContainer(
+      overrides: [
+        backendConfigProvider.overrideWithValue(testLiveConfig),
+        authRepositoryProvider.overrideWith((ref) async => repo),
+        incomingAuthLinksProvider.overrideWithValue(links.stream),
+        initialAuthLinkProvider.overrideWithValue(
+          Future.value(Uri.parse('dev.bakequote.mobile://bakery/$one')),
+        ),
+        discoveryRepositoryProvider.overrideWithValue(bakeries),
+        liveUpdatesProvider.overrideWithValue(null),
+      ],
+    );
+    addTearDown(container.dispose);
+    addTearDown(links.close);
+    addTearDown(repo.events.close);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const BakeQuoteApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Bakery $one'), findsOneWidget);
+    links.add(Uri.parse('dev.bakequote.mobile://bakery/$two'));
+    await tester.pumpAndSettle();
+    expect(find.text('Bakery $two'), findsOneWidget);
+    links.add(Uri.parse('dev.bakequote.mobile://elsewhere/$one'));
+    await tester.pumpAndSettle();
+    expect(bakeries.asked, [one, two]);
+  });
   testWidgets(
     'Live login validates, loads real identity and protects role routes',
     (tester) async {

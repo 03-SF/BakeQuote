@@ -163,16 +163,21 @@ class PreviewShell extends StatelessWidget {
           ),
           bottomNavigationBar: wide
               ? null
-              : NavigationBar(
-                  selectedIndex: index < 0 ? 0 : index,
-                  onDestinationSelected: navigate,
-                  destinations: [
-                    for (final v in views)
-                      NavigationDestination(
-                        icon: _icon(v),
-                        label: s.t(titleFor(v)),
-                      ),
-                  ],
+              // Tab names grow with the text size as far as they fit in a tab.
+              : MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: (constraints.maxWidth / views.length / 63)
+                      .clamp(1, 1.3),
+                  child: NavigationBar(
+                    selectedIndex: index < 0 ? 0 : index,
+                    onDestinationSelected: navigate,
+                    destinations: [
+                      for (final v in views)
+                        NavigationDestination(
+                          icon: _icon(v),
+                          label: s.t(titleFor(v)),
+                        ),
+                    ],
+                  ),
                 ),
         );
       },

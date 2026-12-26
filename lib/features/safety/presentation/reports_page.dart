@@ -76,10 +76,19 @@ class _ReportsPageState extends ConsumerState<ReportsPage> {
                               title: Text(
                                 reportReasons[row.reason] ?? row.reason,
                               ),
-                              subtitle: Text(
-                                '${row.body}\nFrom the ${row.reporter} · ${row.reference} · ${momentLabel(row.createdAt)}',
-                                maxLines: 4,
-                                overflow: TextOverflow.ellipsis,
+                              subtitle: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (row.body.isNotEmpty)
+                                    Text(
+                                      row.body,
+                                      maxLines: 3,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  Text(
+                                    'From the ${row.reporter} · ${row.reference} · ${momentLabel(row.createdAt)}',
+                                  ),
+                                ],
                               ),
                               onTap: () =>
                                   context.push('/live/$role/reports/${row.id}'),

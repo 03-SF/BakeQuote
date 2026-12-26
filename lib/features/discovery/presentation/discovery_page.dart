@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../auth/application/auth_controller.dart';
 import '../application/discovery_controller.dart';
 import '../domain/discovery.dart';
 import 'bakery_reviews.dart';
@@ -30,14 +29,6 @@ class _DiscoveryPageState extends ConsumerState<DiscoveryPage> {
       if (widget.initialCode != null) {
         _code.text = widget.initialCode!;
         await ref.read(discoveryControllerProvider.notifier).lookup(_code.text);
-        return;
-      }
-      final uri = await ref.read(initialAuthLinkProvider);
-      if (!mounted || uri == null) return;
-      final code = bakeryCode(uri.toString());
-      if (code != null) {
-        _code.text = code;
-        await ref.read(discoveryControllerProvider.notifier).lookup(code);
       }
     });
   }
@@ -91,16 +82,20 @@ class _DiscoveryPageState extends ConsumerState<DiscoveryPage> {
           onPressed: state.busy ? null : () => controller.lookup(_code.text),
           child: const Text('Find bakery'),
         ),
-        if (state.busy)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: LinearProgressIndicator(),
-          ),
-        if (state.message != null)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12),
-            child: Semantics(liveRegion: true, child: Text(state.message!)),
-          ),
+        // Both keep their place in the list while empty. Otherwise the lines
+        // below move, and browsers then hide some from screen readers.
+        Padding(
+          padding: const EdgeInsets.all(12),
+          child: state.busy
+              ? const LinearProgressIndicator()
+              : const SizedBox(height: 4),
+        ),
+        state.message == null
+            ? const SizedBox.shrink()
+            : Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Semantics(liveRegion: true, child: Text(state.message!)),
+              ),
         if (bakery != null) ...[
           const SizedBox(height: 20),
           Text(bakery.name, style: Theme.of(context).textTheme.headlineMedium),

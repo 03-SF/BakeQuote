@@ -26,7 +26,7 @@ jobs:
       - run: flutter test
 
   android:
-    name: Android debug build
+    name: Android builds
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -41,6 +41,28 @@ jobs:
           git clone --depth 1 --branch 3.41.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter build apk --debug --dart-define-from-file=config/preview.json
+      # Signed with a key made here and thrown away, to try the release setup.
+      - name: Signed release build
+        run: |
+          keytool -genkeypair -keystore "$RUNNER_TEMP/test.jks" -storepass throwaway -alias test -keyalg RSA -keysize 2048 -validity 1 -dname CN=test
+          printf 'storeFile=%s\nstorePassword=throwaway\nkeyAlias=test\nkeyPassword=throwaway\n' "$RUNNER_TEMP/test.jks" > android/key.properties
+          flutter build appbundle --release --dart-define-from-file=config/preview.json
+          jarsigner -verify build/app/outputs/bundle/release/app-release.aab | grep "jar verified"
+          keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | grep "CN=test"
+
+  ios:
+    name: iOS build without signing
+    # A Mac costs ten times the free minutes, so only when a commit asks for it.
+    if: contains(github.event.head_commit.message, '[ios]')
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Flutter 3.41.1
+        run: |
+          git clone --depth 1 --branch 3.41.1 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter build ios --release --no-codesign --dart-define-from-file=config/preview.json
 
   database:
     name: Database tests and full order journey
@@ -79,7 +101,9 @@ jobs:
           jq -n --arg key "$key" '{APP_MODE:"live",SUPABASE_URL:"http://127.0.0.1:54321",SUPABASE_PUBLISHABLE_KEY:$key,AUTH_CALLBACK_BASE:"http://localhost:7357/auth"}' > config/local.json
       - name: Full order journey with three accounts
         run: python3 scripts/verify_journey.py --accounts-file "$RUNNER_TEMP/accounts.json"
-      - name: The app's own data layer against the same backend
+      - name: The app's own data layer and every screen against the same backend
         run: |
           flutter pub get --enforce-lockfile
-          BQ_ACCOUNTS="$RUNNER_TEMP/accounts.json" flutter test test_live
+          BQ_ACCOUNTS="$RUNNER_TEMP/accounts.json" flutter test -j 1 test_live
+      - name: Strangers try to reach everything
+        run: python3 scripts/verify_access.py --accounts-file "$RUNNER_TEMP/accounts.json"

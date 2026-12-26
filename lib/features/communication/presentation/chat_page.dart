@@ -341,7 +341,15 @@ class _MessageList extends StatelessWidget {
   Widget build(BuildContext context) {
     final messages = chat.messages;
     if (messages.isEmpty) {
-      return const Center(child: Text('No messages yet. Say hello.'));
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Text(
+            'No messages yet. Say hello.',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
     }
     // Reversed, so the newest message stays in view above the text box.
     return SelectionArea(

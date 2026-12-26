@@ -384,7 +384,7 @@ class _MonthGrid extends StatelessWidget {
                       '${int.parse(day.date.substring(8))}',
                       style: TextStyle(
                         color: day.state == 'past' && note == null
-                            ? colors.outline
+                            ? colors.onSurfaceVariant
                             : colors.onSurface,
                         decoration: day.state == 'blocked'
                             ? TextDecoration.lineThrough

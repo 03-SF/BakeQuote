@@ -223,6 +223,23 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ),
   );
+  if (!preview) {
+    // A shared bakery link, whether it started the app or arrived later.
+    void open(Uri? uri) {
+      final code = bakeryCode('${uri ?? ''}');
+      if (code != null) router.go('/bakery/$code');
+    }
+
+    String? first;
+    final links = ref.read(incomingAuthLinksProvider).listen((uri) {
+      first ??= '$uri';
+      open(uri);
+    }, onError: (_) {});
+    ref.onDispose(links.cancel);
+    ref.read(initialAuthLinkProvider).then((uri) {
+      if (ref.mounted && first == null) open(uri);
+    }, onError: (_) {});
+  }
   ref.onDispose(() {
     router.dispose();
     refresh.dispose();

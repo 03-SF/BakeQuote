@@ -95,6 +95,10 @@ class _NotificationsPageState extends ConsumerState<NotificationsPage> {
                           if (shown.add(row.id))
                             Card(
                               child: ListTile(
+                                contentPadding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                horizontalTitleGap: 12,
                                 leading: Icon(_icon(row.kind)),
                                 title: Text(
                                   row.body,
