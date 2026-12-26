@@ -5,7 +5,7 @@
     <key>FlutterDeepLinkingEnabled</key><false/>
     <key>CFBundleURLTypes</key>
     <array><dict><key>CFBundleURLSchemes</key><array><string>dev.bakequote.mobile</string></array></dict></array>
-    <key>NSPhotoLibraryUsageDescription</key><string>Choose an image for your BakeQuote profile or business.</string>
+    <key>NSPhotoLibraryUsageDescription</key><string>Add photos to your profile, bakery, cake requests and messages.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

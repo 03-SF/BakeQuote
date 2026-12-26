@@ -23,6 +23,17 @@ String? bakeryCode(String input) {
   return RegExp(r'^[A-F0-9]{32}$').hasMatch(value) ? value : null;
 }
 
+/// What people paste: the code alone, a link, or a whole shared message.
+String? findBakeryCode(String text) =>
+    RegExp(r'\b[A-Fa-f0-9]{32}\b').firstMatch(text)?[0]!.toUpperCase();
+
+/// [page] is the owner's web page that opens the app, because chat apps only
+/// make https links tappable. Behind the # the code is not sent to that page's
+/// web host. Without a page only the code can be shared.
+String bakeryInvitation(String name, String code, String page) => page.isEmpty
+    ? '$name — BakeQuote code $code'
+    : '$name on BakeQuote: $page#$code';
+
 String paisaText(int value) =>
     'PKR ${value ~/ 100}.${(value % 100).toString().padLeft(2, '0')}';
 
@@ -51,7 +62,6 @@ class Bakery {
 
   /// The average with one decimal, or null without reviews.
   final num? rating;
-  String get sharedLink => 'dev.bakequote.mobile://bakery/$code';
 }
 
 class MenuChoice {

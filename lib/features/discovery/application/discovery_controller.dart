@@ -103,7 +103,7 @@ class DiscoveryController extends Notifier<DiscoveryState> {
 
   Future<void> lookup(String input) async {
     if (state.busy) return;
-    final code = bakeryCode(input);
+    final code = findBakeryCode(input);
     if (code == null) {
       state = state.copy(
         message: 'Enter a 32-character bakery code or BakeQuote bakery link.',

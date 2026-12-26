@@ -1,5 +1,20 @@
 # Decisions and open questions
 
+## Phase 8: release preparation (2026-12-26)
+
+88. The production backend is a new Supabase project, separate from development. Nothing online was created or changed; [go-live.md](go-live.md) has the steps.
+89. New users agree to the terms and the privacy policy when they register, and both can be opened there and in Account. The app asks only when the build has both addresses, and the release script refuses a build without them. Google Play requires this consent before people can post anything.
+90. The deletion web page uses the same server rules as the app: password, no agreed orders in the way, gone at once. People who cannot sign in write to the support email.
+91. A baker shares an `https` page that opens the app, because chat apps usually do not make `dev.bakequote.mobile://` links tappable. The code stands behind the `#`, so the web host does not receive it. Without that page the app shares the code only.
+92. Release files are built with `scripts/build_release.py`, which stops at wrong settings. Flutter alone would build the preview with example data and say nothing.
+93. Our own backup includes the photos, which Supabase's daily backup leaves out. It is not encrypted; the owner keeps it on an encrypted drive.
+94. Phones do not include the sign-in in their own backups (Android), so a restored phone asks for the password.
+95. The icon is a new drawing, a two-tier cake on the app's rose colour. The owner can replace it.
+96. The iOS app is compiled on GitHub only when a commit message contains `[ios]`, because a Mac uses up the free minutes ten times as fast.
+97. Buttons are at least 48 pixels high and wide. The only exception is the days of a calendar, because seven have to fit on a narrow phone.
+
+**Still open:** app IDs, name and icon; terms and privacy policy; rights to the three example photos; suspension policy; whether to add a content filter for Apple (guideline 1.2); a custom domain for the backend; plus the open points of Phase 7.
+
 ## Phase 7: account deletion and data export (2026-12-26)
 
 79. Deleting asks for the password again, in the app and on the server (at most five minutes old). It happens at once and cannot be undone; there is no waiting period.

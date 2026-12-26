@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/foundation.dart';
 import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../core/config/backend_config.dart';
 import '../application/discovery_controller.dart';
 import '../domain/discovery.dart';
 import 'bakery_reviews.dart';
@@ -137,18 +137,22 @@ class _DiscoveryPageState extends ConsumerState<DiscoveryPage> {
                 onPressed: () async {
                   await Clipboard.setData(
                     ClipboardData(
-                      text: kIsWeb
-                          ? 'http://localhost:7357/#/bakery/${bakery.code}'
-                          : bakery.sharedLink,
+                      text: bakeryInvitation(
+                        bakery.name,
+                        bakery.code,
+                        ref.read(backendConfigProvider).bakeryPage,
+                      ),
                     ),
                   );
                   if (context.mounted) {
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Bakery link copied')),
+                      const SnackBar(
+                        content: Text('Copied. Paste it in a chat.'),
+                      ),
                     );
                   }
                 },
-                child: const Text('Copy bakery link'),
+                child: const Text('Copy for a friend'),
               ),
             ],
           ),

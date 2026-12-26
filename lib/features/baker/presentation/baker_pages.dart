@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/config/backend_config.dart';
 import '../../../shared/widgets/controls.dart';
 import '../../auth/application/auth_controller.dart';
+import '../../discovery/domain/discovery.dart';
 import '../application/baker_providers.dart';
 import '../domain/baker_repository.dart';
 import '../domain/baker_workspace.dart';
@@ -567,21 +568,18 @@ class _BakerEditorState extends ConsumerState<BakerEditor> {
                   ),
                   OutlinedButton(
                     onPressed: () async {
+                      final text = bakeryInvitation(
+                        w.business['name'],
+                        w.business['code'],
+                        ref.read(backendConfigProvider).bakeryPage,
+                      );
                       try {
                         if (kIsWeb) {
-                          await Clipboard.setData(
-                            ClipboardData(
-                              text:
-                                  '${w.business['name']} — BakeQuote code ${w.business['code']}',
-                            ),
-                          );
+                          await Clipboard.setData(ClipboardData(text: text));
                         } else {
                           await const MethodChannel(
                             'dev.bakequote/share',
-                          ).invokeMethod(
-                            'share',
-                            '${w.business['name']} — BakeQuote code ${w.business['code']}',
-                          );
+                          ).invokeMethod('share', text);
                         }
                       } catch (_) {
                         if (mounted) {
@@ -592,7 +590,7 @@ class _BakerEditorState extends ConsumerState<BakerEditor> {
                         }
                       }
                     },
-                    child: const Text('Share code'),
+                    child: const Text('Share bakery'),
                   ),
                 ],
               ),

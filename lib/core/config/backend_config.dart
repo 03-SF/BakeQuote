@@ -8,6 +8,9 @@ class BackendConfig {
     this.publishableKey = '',
     this.mode = 'preview',
     this.callbackBase = 'dev.bakequote.mobile://auth',
+    this.termsUrl = '',
+    this.privacyUrl = '',
+    this.bakeryPage = '',
   });
   static const environment = BackendConfig(
     url: String.fromEnvironment('SUPABASE_URL'),
@@ -17,8 +20,18 @@ class BackendConfig {
       'AUTH_CALLBACK_BASE',
       defaultValue: 'dev.bakequote.mobile://auth',
     ),
+    termsUrl: String.fromEnvironment('TERMS_URL'),
+    privacyUrl: String.fromEnvironment('PRIVACY_URL'),
+    bakeryPage: String.fromEnvironment('BAKERY_PAGE'),
   );
-  final String url, publishableKey, mode, callbackBase;
+  final String url, publishableKey, mode, callbackBase, termsUrl, privacyUrl;
+
+  /// Where site/bakery.html is published.
+  final String bakeryPage;
+
+  /// The stores require both texts. Without them the app does not ask anyone
+  /// to agree to something that does not exist.
+  bool get hasLegalTexts => termsUrl.isNotEmpty && privacyUrl.isNotEmpty;
   bool get isPreview => mode == 'preview';
   bool get isConfigured => validationError == null;
   String? get validationError {

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/config/backend_config.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/legal_links.dart';
 import '../../../shared/widgets/controls.dart';
 import '../application/auth_controller.dart';
 import '../domain/auth_models.dart';
@@ -75,7 +76,7 @@ class _AuthPageState extends ConsumerState<AuthPage> {
       _password = TextEditingController(),
       _confirmation = TextEditingController(),
       _name = TextEditingController();
-  bool _obscure = true;
+  bool _obscure = true, _agreed = false;
   @override
   void dispose() {
     for (final c in [_email, _password, _confirmation, _name]) {
@@ -234,6 +235,36 @@ class _AuthPageState extends ConsumerState<AuthPage> {
                       ? null
                       : s.t('Passwords do not match'),
                 ),
+                const SizedBox(height: 16),
+              ],
+              if (registration &&
+                  ref.watch(backendConfigProvider).hasLegalTexts) ...[
+                FormField<bool>(
+                  validator: (_) => _agreed
+                      ? null
+                      : 'Agree to the terms of use to create an account',
+                  builder: (field) => CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    enabled: !state.busy,
+                    value: _agreed,
+                    onChanged: (value) =>
+                        setState(() => _agreed = value ?? false),
+                    title: const Text(
+                      'I agree to the terms of use and have read the privacy policy',
+                    ),
+                    isError: field.hasError,
+                    subtitle: field.hasError
+                        ? Text(
+                            field.errorText!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          )
+                        : null,
+                  ),
+                ),
+                const LegalLinks(),
                 const SizedBox(height: 16),
               ],
               FilledButton(

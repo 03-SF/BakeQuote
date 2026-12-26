@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https: http://127.0.0.1:54321; base-uri 'none'; form-action 'none'">
+<title>Delete your BakeQuote account</title>
+<style>
+  :root { --rose: #93465D; --cocoa: #35292D; --muted: #75666B; --cream: #FFF9F5; --border: #B9A5AB; --red: #B3261E; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--cocoa); font: 1rem/1.5 system-ui, sans-serif; }
+  main { max-width: 38rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; overflow-wrap: anywhere; }
+  h1 { font: 600 min(1.9rem, 9vw)/1.2 Georgia, serif; }
+  h2 { font-size: 1.15rem; margin: 1.75rem 0 .25rem; }
+  p, ul { margin: .25rem 0 1rem; }
+  label { display: block; margin: 1rem 0 .25rem; font-weight: 600; }
+  input { width: 100%; min-height: 3rem; padding: .5rem .75rem; font: inherit; border: 1px solid var(--border); border-radius: .75rem; background: #fff; color: inherit; }
+  button { min-height: 3rem; margin: 1.25rem .5rem 0 0; padding: .5rem 1.25rem; font: inherit; font-weight: 600; border-radius: .75rem; border: 1px solid var(--rose); background: #fff; color: var(--rose); cursor: pointer; }
+  button.main { background: var(--rose); color: #fff; }
+  button.danger { background: var(--red); border-color: var(--red); color: #fff; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 3px solid var(--rose); outline-offset: 2px; }
+  #message { color: var(--red); font-weight: 600; }
+  #help { margin-top: 1.5rem; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1 id="title" tabindex="-1">Delete your BakeQuote account</h1>
+  <div id="about">
+    <p>You can also do this in the BakeQuote app: Account, then Delete account.</p>
+    <h2>What is deleted</h2>
+    <p>Your login, profile, saved bakeries, drafts, messages and photos, and your name, phone number, address and cake instructions on orders. For a bakery also its page, products, calendar, contacts, private notes and the orders it added itself.</p>
+    <h2>What stays</h2>
+    <p>The other side keeps its orders, with the cake, the date and the price, from "Deleted customer" or "Deleted bakery". The stars you gave stay without your words. A bakery may have written your name or number in its own contacts or notes; ask the bakery to remove those.</p>
+    <p>Deleting happens at once and cannot be undone.</p>
+  </div>
+  <p id="message" role="alert"></p>
+  <form id="login">
+    <h2>Sign in to delete your account</h2>
+    <label for="email">Email</label>
+    <input id="email" type="email" autocomplete="username" required>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button class="main">Continue</button>
+  </form>
+  <section id="blocked" hidden>
+    <h2>Finish or cancel these orders first</h2>
+    <ul id="orders"></ul>
+    <p>Open them in the BakeQuote app. Then come back here.</p>
+    <button type="button" class="stop">Close</button>
+  </section>
+  <section id="confirm" hidden>
+    <h2>Delete <span id="who"></span>?</h2>
+    <p id="pending"></p>
+    <p>This cannot be undone.</p>
+    <button type="button" class="danger" id="delete">Delete my account</button>
+    <button type="button" class="stop">Keep my account</button>
+  </section>
+  <p id="help" hidden>Forgot your password, or cannot sign in? Write to <a id="contact"></a> from the email address of your account.</p>
+</main>
+<script>
+// Fill in these three before putting the page online. The key is the public
+// "publishable" key that is also in the app, never a secret key.
+const SUPABASE_URL = '';
+const PUBLISHABLE_KEY = '';
+const CONTACT_EMAIL = '';
+
+const at = (id) => document.getElementById(id);
+const OFFLINE = 'The server could not be reached. Check your connection and try again.';
+let token = null;
+
+async function call(path, body) {
+  let response;
+  try {
+    response = await fetch(SUPABASE_URL + path, {
+      method: 'POST',
+      headers: { apikey: PUBLISHABLE_KEY, 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
+      body: JSON.stringify(body ?? {}),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch { throw new Error(OFFLINE); }
+  const value = await response.json().catch(() => null);
+  if (response.ok) return value;
+  const code = value?.error_code ?? value?.code;
+  throw new Error({
+    invalid_credentials: 'The email or password is not correct.',
+    email_not_confirmed: 'Open the link in your confirmation email first.',
+    over_request_rate_limit: 'Too many tries. Wait a few minutes and try again.',
+    BQ003: 'Sign in again to delete your account.',
+    BQ004: 'Accounts cannot be deleted right now. Try again later.',
+    BQ005: 'You have an agreed order. Finish or cancel it first.',
+  }[code] ?? 'Something went wrong. Nothing was deleted. Try again.');
+}
+
+function show(part) {
+  for (const id of ['login', 'blocked', 'confirm']) at(id).hidden = id !== part;
+  at(part)?.querySelector('h2')?.scrollIntoView({ block: 'center' });
+}
+
+// One thing at a time, with its problem shown on the page.
+async function run(work) {
+  const buttons = [...document.querySelectorAll('button')];
+  at('message').textContent = '';
+  buttons.forEach((button) => { button.disabled = true; });
+  try { await work(); } catch (error) { at('message').textContent = error.message; }
+  buttons.forEach((button) => { button.disabled = false; });
+}
+
+async function leave() {
+  if (token) await call('/auth/v1/logout?scope=local').catch(() => {});
+  token = null;
+  show('login');
+}
+
+at('login').addEventListener('submit', (event) => {
+  event.preventDefault();
+  run(async () => {
+    token = null;
+    const email = at('email').value.trim();
+    token = (await call('/auth/v1/token?grant_type=password', { email, password: at('password').value })).access_token;
+    at('password').value = '';
+    try {
+      const overview = await call('/rest/v1/rpc/deletion_overview');
+      if (!overview.available) throw new Error('Accounts cannot be deleted right now. Try again later.');
+      if (overview.blocking.length > 0) {
+        at('orders').replaceChildren(...overview.blocking.map((order) => {
+          const item = document.createElement('li');
+          item.textContent = `${order.product_name}, ${order.reference}, ${order.service_date}`;
+          return item;
+        }));
+        return show('blocked');
+      }
+      at('who').textContent = email;
+      at('pending').textContent = overview.pending > 0
+        ? `You have ${overview.pending} open request${overview.pending === 1 ? '. It' : 's. They'} will be closed.` : '';
+      show('confirm');
+    } catch (error) { await leave(); throw error; }
+  });
+});
+
+at('delete').addEventListener('click', () => run(async () => {
+  try { await call('/rest/v1/rpc/delete_account'); } catch (error) {
+    // Without an answer it may have worked, so the person has to look.
+    if (error.message === OFFLINE) error.message = 'The connection was lost. Sign in again to see whether your account still exists.';
+    await leave();
+    throw error;
+  }
+  token = null;
+  show('done');
+  at('about').hidden = at('help').hidden = true;
+  at('title').textContent = 'Your account is deleted';
+  at('title').focus();
+}));
+
+for (const button of document.querySelectorAll('.stop')) button.addEventListener('click', () => run(leave));
+
+if (CONTACT_EMAIL) {
+  at('contact').textContent = CONTACT_EMAIL;
+  at('contact').href = 'mailto:' + CONTACT_EMAIL;
+  at('help').hidden = false;
+}
+if (!SUPABASE_URL || !PUBLISHABLE_KEY || PUBLISHABLE_KEY.startsWith('sb_secret_')) {
+  at('login').hidden = true;
+  at('message').textContent = 'This page is not set up yet.';
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "APP_MODE": "live",
+  "SUPABASE_URL": "",
+  "SUPABASE_PUBLISHABLE_KEY": "",
+  "AUTH_CALLBACK_BASE": "dev.bakequote.mobile://auth",
+  "TERMS_URL": "",
+  "PRIVACY_URL": "",
+  "BAKERY_PAGE": "",
+  "FIREBASE_API_KEY": "",
+  "FIREBASE_APP_ID": "",
+  "FIREBASE_SENDER_ID": "",
+  "FIREBASE_PROJECT_ID": ""
+}

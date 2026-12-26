@@ -185,6 +185,67 @@ void main() {
       expect(c.read(authControllerProvider).profile, isNull);
     },
   );
+  for (final known in [true, false]) {
+    testWidgets(
+      known
+          ? 'Registering needs the terms, which open in the browser'
+          : 'Without published terms nobody is asked to agree',
+      (tester) async {
+        final repo = FakeAuthRepository();
+        final container = ProviderContainer(
+          overrides: [
+            backendConfigProvider.overrideWithValue(
+              BackendConfig(
+                mode: 'live',
+                url: testLiveConfig.url,
+                publishableKey: testLiveConfig.publishableKey,
+                termsUrl: known ? 'https://example.invalid/terms' : '',
+                privacyUrl: known ? 'https://example.invalid/privacy' : '',
+              ),
+            ),
+            authRepositoryProvider.overrideWith((ref) async => repo),
+            incomingAuthLinksProvider.overrideWithValue(const Stream.empty()),
+            initialAuthLinkProvider.overrideWithValue(Future.value(null)),
+          ],
+        );
+        addTearDown(container.dispose);
+        addTearDown(repo.events.close);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: const BakeQuoteApp(),
+          ),
+        );
+        await tester.pumpAndSettle();
+        container.read(routerProvider).go('/auth/register');
+        await tester.pumpAndSettle();
+        for (final (index, text) in [
+          'Ayesha',
+          'new@example.test',
+          'password',
+          'password',
+        ].indexed) {
+          await tester.enterText(find.byType(TextFormField).at(index), text);
+        }
+        final create = find.widgetWithText(FilledButton, 'Create account');
+        final terms = find.textContaining('I agree to the terms');
+        await tester.ensureVisible(create);
+        await tester.tap(create);
+        await tester.pumpAndSettle();
+        expect(terms, known ? findsOneWidget : findsNothing);
+        expect(repo.registrations, known ? 0 : 1);
+        if (!known) return;
+        expect(find.textContaining('Agree to the terms'), findsOneWidget);
+        expect(find.text('Privacy policy'), findsOneWidget);
+        await tester.tap(terms);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(create);
+        await tester.tap(create);
+        await tester.pumpAndSettle();
+        expect(repo.registrations, 1);
+      },
+    );
+  }
   testWidgets(
     'Live English registration validates at narrow width and 160% scale',
     (tester) async {

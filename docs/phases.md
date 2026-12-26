@@ -1,6 +1,6 @@
 # BakeQuote: implementation phases
 
-Status: **approved by the owner** (2026-12-25). On 2026-12-26 the owner approved Phases 3-7 in one run, without a stop between them. Phases 1-7 are finished on the local test backend, except real push delivery, which needs the owner's accounts ([server-functions.md](server-functions.md)). Phase 8 has not started. Results are in [project-status.md](project-status.md). Requirement IDs refer to [requirements.md](requirements.md).
+Status: **approved by the owner** (2026-12-25). On 2026-12-26 the owner approved Phases 3-7 in one run, without a stop between them. Phases 1-7 are finished on the local test backend, except real push delivery, which needs the owner's accounts ([server-functions.md](server-functions.md)). On the same day the owner started Phase 8; what is left of it needs the owner. Results are in [project-status.md](project-status.md). Requirement IDs refer to [requirements.md](requirements.md).
 
 These phases cover only the work that is left. They assume the existing Flutter app and Supabase database are reused (decision D1). They replace the old project's Phase 1-10 numbering.
 
@@ -88,6 +88,8 @@ The old project was never tested with real customer and baker accounts, so this 
 - Final app name, icon, IDs, signing, privacy policy, terms and store listings.
 - A web page where someone without the app can ask for account deletion. Google Play asks for one next to deletion inside the app; check its current rules.
 - On the web, some bakery-page text is missing for screen readers although the app describes it. Find the cause.
+
+**Status:** everything that can be done without the owner's accounts and phones is done. Left: the online project, legal texts, store accounts and the tests on real phones, in the order of [go-live.md](go-live.md).
 
 **Depends on:** all earlier phases.
 **Done when:** a signed build passes the whole order journey on real devices against the production backend.

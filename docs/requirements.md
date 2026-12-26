@@ -150,7 +150,7 @@ Priority: **Must** is needed for the first release, **Should** is wanted soon af
 | Images | JPEG, PNG or WebP, up to 5 MB each |
 | Accessibility | Works with large text and screen readers |
 | Speed (proposed) | Cold start within 3 s; first signed-in screen and menu each within 2 s, for 95% of loads on a mid-range Android phone |
-| Recovery | Database backups exist and a restore has been tested before launch |
+| Recovery | Database and photo backups exist and a restore has been tested before launch. Tested on the test backend; the practice restore online is still to do ([go-live.md](go-live.md)) |
 
 ## 5. Build order
 

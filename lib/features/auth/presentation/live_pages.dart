@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/l10n/app_strings.dart';
+import '../../../shared/widgets/legal_links.dart';
 import '../application/auth_controller.dart';
 import '../domain/auth_models.dart';
 import 'auth_pages.dart';
@@ -291,6 +292,8 @@ class _LiveAccountState extends ConsumerState<LiveAccount> {
                 ),
           child: const Text('Delete account'),
         ),
+        const SizedBox(height: 12),
+        const LegalLinks(),
       ],
     );
   }

@@ -2,6 +2,44 @@
 
 Updated 2026-12-26. Phases are defined in [phases.md](phases.md).
 
+## Phase 8: Release preparation
+
+**Not finished.** Everything that needs no account or phone of the owner is done on the local test backend. Nothing exists online yet, and nothing was tried on a real phone. The owner's steps are in [go-live.md](go-live.md).
+
+- **Security:** two functions could be called without signing in, for no reason. Closed. The sign-in was kept in Android's own phone backups. Turned off.
+- **Speed:** the unread counter took over 2 seconds with 60,000 orders. It now takes 0.05.
+- **Accessibility:** every screen was opened at normal and double text size on a narrow phone. Cut-off texts, small buttons and pale colours were fixed.
+- **Links:** a shared bakery link did not open the app. It does now, and bakers can share an `https` page that opens it.
+- **Release:** new icon, signing, a build script that refuses wrong settings, agreement to the terms at registration.
+- **Backup:** saves and restores accounts, data and photos.
+- **Web pages:** account deletion and bakery links, in `site/`.
+- **Papers:** privacy facts, store texts and a list of phone tests, in `docs/store/`. They are drafts. There are no terms and no privacy policy yet.
+
+| Check (2026-12-26, Linux) | Result |
+|---|---|
+| `flutter test` (simulated data) | 119 passed |
+| Modeled SQL | 168 passed |
+| Database permissions (pgTAP) | 125 passed |
+| Full journey over the real API | 226 passed |
+| App data layer | 9 passed |
+| Strangers calling every function, table and file store with other people's IDs | 30 passed |
+| Every screen at 100% and 200% text, 320 pixels wide: overflow, button size, labels, contrast | Passed |
+| Server functions against stand-ins; release settings | 5 and 18 passed |
+| Backup: save, wipe, restore, compare; damaged copy; signing in afterwards | Passed |
+| Scheduled calls of both server functions | Arrived with the right secret |
+| Deletion page in a browser: wrong password, orders in the way, lost connection, success | Passed |
+| Bakery link page in a browser: good, empty and hostile links | Passed |
+| GitHub: Android debug build and signed release build; iOS compile without signing (`e7bd953`) | Passed |
+| Real phones, TalkBack, VoiceOver, push, real email, online project, online restore | **Not tested** |
+
+**Speed**, 60,000 orders and 300,000 messages, on this computer without a real network: every call the screens make answers within 0.07 seconds. The data file of a bakery with 10,000 orders takes 1 second, deleting that bakery 2.
+
+**Known leftovers**
+
+- At double text size on a very narrow phone, some field labels end in "…".
+- In web browsers, text that disappears and comes back can be missing for screen readers. This is a fault in Flutter's web version, not on phones. The bakery page now avoids it.
+- There is no filter for offensive content, which Apple may ask for.
+
 ## Phase 7: Account deletion and data export
 
 Finished on the **local test backend**.

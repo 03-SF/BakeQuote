@@ -8,6 +8,7 @@
 //   BQ_ACCOUNTS=build/accounts.json flutter test test_live
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:bakequote_mobile/app/app.dart';
 import 'package:bakequote_mobile/core/config/backend_config.dart';
 import 'package:bakequote_mobile/features/auth/application/auth_controller.dart';
@@ -164,6 +165,8 @@ void main() {
         mode: 'live',
         url: config['SUPABASE_URL'],
         publishableKey: config['SUPABASE_PUBLISHABLE_KEY'],
+        termsUrl: 'https://example.invalid/terms',
+        privacyUrl: 'https://example.invalid/privacy',
       );
       final preferences = await SharedPreferences.getInstance();
       return ProviderContainer(
@@ -223,23 +226,26 @@ void main() {
         if ('$shown' != path) problems.add('$path went to $shown');
         final scrollables = find.byType(Scrollable);
         var before = -1.0;
+        final largest = <String, Size>{};
         for (var page = 0; page < 40; page++) {
-          for (final (name, rule) in [
-            ('small button', androidTapTargetGuideline),
-            ('no label', labeledTapTargetGuideline),
-          ]) {
-            final result = await rule.evaluate(tester);
-            for (final line in (result.reason ?? '').split('\n')) {
-              final label = RegExp('label: "([^"]*)').firstMatch(line)?[1];
-              final size = RegExp(r'found Size\((.*?)\)').firstMatch(line)?[1];
-              // Seven days have to fit next to each other on every phone.
-              if (line.isEmpty ||
-                  line.startsWith('See also') ||
-                  RegExp(r'^\w{3} \d+ \w{3} \d{4},').hasMatch(label ?? '')) {
-                continue;
-              }
-              problems.add('$path [$name] ${label ?? line} ${size ?? ''}');
+          final unnamed = await labeledTapTargetGuideline.evaluate(tester);
+          if (!unnamed.passed) {
+            problems.add('$path [no label] ${unnamed.reason}');
+          }
+          for (final node
+              in find.semantics.byAction(SemanticsAction.tap).evaluate()) {
+            if (node.isInvisible ||
+                node.flagsCollection.isHidden ||
+                node.isMergedIntoParent) {
+              continue;
             }
+            // Half under the title bar it looks small; elsewhere it does not.
+            final label = node.label.isEmpty ? '$node' : node.label;
+            final old = largest[label] ?? Size.zero, now = node.rect.size;
+            largest[label] = Size(
+              math.max(old.width, now.width),
+              math.max(old.height, now.height),
+            );
           }
           problems.addAll([
             for (final text in await weakTexts(tester)) '$path $text',
@@ -263,6 +269,13 @@ void main() {
           );
           await settle(1);
         }
+        problems.addAll([
+          for (final MapEntry(key: label, value: size) in largest.entries)
+            // Seven days have to fit next to each other on every phone.
+            if (size.shortestSide < 47.9 &&
+                !RegExp(r'^\w{3} \d+ \w{3} \d{4},').hasMatch(label))
+              '$path [small button] $label $size',
+        ]);
       }
       // Connections stay open for a moment after the last request.
       await tester.pumpWidget(const SizedBox());

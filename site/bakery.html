@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>A bakery on BakeQuote</title>
+<style>
+  :root { --rose: #93465D; --cocoa: #35292D; --cream: #FFF9F5; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--cream); color: var(--cocoa); font: 1rem/1.5 system-ui, sans-serif; }
+  main { max-width: 38rem; margin: 0 auto; padding: 1.5rem 1rem 4rem; overflow-wrap: anywhere; }
+  h1 { font: 600 min(1.9rem, 9vw)/1.2 Georgia, serif; }
+  p { margin: .25rem 0 1rem; }
+  .main { display: inline-block; min-height: 3rem; padding: .7rem 1.25rem; font-weight: 600; border-radius: .75rem; background: var(--rose); color: #fff; text-decoration: none; }
+  code { font-size: 1.1rem; }
+  :focus-visible { outline: 3px solid var(--rose); outline-offset: 2px; }
+  [hidden] { display: none; }
+</style>
+
+</head>
+<body>
+<main>
+  <h1>A bakery on BakeQuote</h1>
+  <div id="found" hidden>
+    <p>Look at its cakes and ask for a price in the BakeQuote app.</p>
+    <p><a class="main" id="open">Open in BakeQuote</a></p>
+    <p>Nothing happens? Install the app first, then tap the button again.</p>
+    <p id="stores" hidden></p>
+    <p>Or type this code in the app:<br><code id="code"></code></p>
+  </div>
+  <p id="missing">This link is not complete. Ask the bakery to send it again.</p>
+</main>
+<script>
+// Fill in the two store addresses once the app is published. The bakery's code
+// stands behind the # of the link, so this website never receives it.
+const STORES = { 'Get it on Google Play': '', 'Get it on the App Store': '' };
+
+function show() {
+  const code = location.hash.slice(1).toUpperCase();
+  const good = /^[A-F0-9]{32}$/.test(code);
+  document.getElementById('found').hidden = !good;
+  document.getElementById('missing').hidden = good;
+  if (!good) return;
+  document.getElementById('open').href = 'dev.bakequote.mobile://bakery/' + code;
+  document.getElementById('code').textContent = code;
+}
+for (const [text, address] of Object.entries(STORES)) {
+  if (!address) continue;
+  const link = Object.assign(document.createElement('a'), { href: address, textContent: text });
+  document.getElementById('stores').append(link, ' ');
+  document.getElementById('stores').hidden = false;
+}
+addEventListener('hashchange', show);
+show();
+</script>
+</body>
+</html>

@@ -141,6 +141,13 @@ void main() {
         isNull,
       );
       expect(bakeryCode('bad'), isNull);
+      for (final page in ['', 'https://example.test/bakery.html']) {
+        final shared = bakeryInvitation('Ayesha\u2019s Bakery', code, page);
+        expect(shared.contains('$page#$code'), page.isNotEmpty);
+        expect(findBakeryCode(shared), code);
+      }
+      expect(findBakeryCode(code.toLowerCase()), code);
+      expect(findBakeryCode('${code}0'), isNull);
       expect(paisaText(410000), 'PKR 4100.00');
       expect(paisaText(10001), 'PKR 100.01');
     },

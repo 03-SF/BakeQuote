@@ -8,6 +8,7 @@ Built with Flutter (Android and iOS) and Supabase.
 - [Phases of work](docs/phases.md)
 - [Current status and test results](docs/project-status.md)
 - [How it is built](docs/architecture.md)
+- [Going live: every step to the stores](docs/go-live.md)
 
 ## Try it without a backend
 
@@ -36,7 +37,7 @@ Verification emails are caught at `http://127.0.0.1:54324`; nothing is really se
 
 ## Tests
 
-`.github/workflows/tests.yml` runs all of these on every push, plus an Android debug build.
+`.github/workflows/tests.yml` runs all of these on every push, plus Android debug and release builds and a practice restore of a backup. A commit message with `[ios]` also compiles the iOS app.
 
 | Command | What it checks |
 |---|---|
@@ -44,4 +45,6 @@ Verification emails are caught at `http://127.0.0.1:54324`; nothing is really se
 | `node scripts/sql-test/verify.mjs` | Database rules in a small in-memory database (first run `npm ci --prefix scripts/sql-test`) |
 | `npx supabase@2.122.0 test db` | Database permissions |
 | `python3 scripts/verify_journey.py` | Every order path with three real accounts on the local backend |
-| `BQ_ACCOUNTS=<file> flutter test test_live` | The app's own data code on the same backend (`<file>` comes from `verify_journey.py --accounts-file <file>`) |
+| `BQ_ACCOUNTS=<file> flutter test -j 1 test_live` | The app's own data code on the same backend, and every screen at normal and double text size (`<file>` comes from `verify_journey.py --accounts-file <file>`) |
+| `python3 scripts/verify_access.py --accounts-file <file>` | Strangers trying to read or change other people's data |
+| `python3 scripts/measure_speed.py` | Speed with 60,000 orders; fills an empty local database, so run `supabase db reset --local` before and after |
